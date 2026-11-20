@@ -7049,12 +7049,16 @@ SHOP_DONATE_IMAGE = "https://files.catbox.moe/1tcx0h.jpg"    # Донат
 SEASON_BOX_IMAGE = "https://files.catbox.moe/a3lmex.jpg"
 ROLLS_BOX_IMAGE = "https://files.catbox.moe/ubyjxo.jpg"
 INJUSTICE_BOX_IMAGE = "https://ibb.co/jkRZDSPn"
+COLLAB_PACK_IMAGE = "AgACAgIAAxkBAAIgNmr1pyrGr7Hw0cvD4jybCkL0zWHuAALKHmsbBrGxS1kDT34h6HqkAQADAgADeQADPQQ"
+
+COLLAB_PACK_CARD_IDS = [319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333]
 
 # Список боксов для навигации
 SHOP_BOXES = [
     {"name": "Rolls-Box", "price": 25000, "image": ROLLS_BOX_IMAGE, "is_rolls_box": True},
     {"name": "Season-Box", "price": 0, "image": SEASON_BOX_IMAGE, "is_season_box": True},
     {"name": "Injustice Box", "price": 20000, "image": INJUSTICE_BOX_IMAGE, "is_injustice_box": True},
+    {"name": "Collaboration Pack", "price": 0, "image": COLLAB_PACK_IMAGE, "is_collab_pack": True},
 ]
 
 async def shop_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -7169,6 +7173,17 @@ async def shop_boxes(update: Update, context: ContextTypes.DEFAULT_TYPE, page: i
             f"🎁 Содержимое: **10 случайных карт вселенной Injustice**\n"
             f"🌟 Минимум 1 карта редкости Epic и выше!"
         )
+    elif current_box.get("is_collab_pack"):
+        pending = user_data.get("pending_collab_packs", 0)
+        text = (
+            f"🤝 **{current_box['name']}**\n\n"
+            f"💰 **Стоимость:**\n"
+            f"• 79₽ — 1 пак\n"
+            f"• 349₽ — 5 паков\n"
+            f"• 699₽ — 10 паков\n\n"
+            f"📜 Эксклюзивные карты из специальных коллабораций!\n"
+            f"💳 Покупка только через администратора."
+        )
     
     else:
         text = f"📦 **{current_box['name']}**\nЦена: {display_price} бэт-коинов"
@@ -7176,6 +7191,8 @@ async def shop_boxes(update: Update, context: ContextTypes.DEFAULT_TYPE, page: i
     # Формирование клавиатуры
     keyboard = []
     if current_box.get("is_season_box"):
+        keyboard.append([InlineKeyboardButton("💬 Написать @Be9onder", url="https://t.me/Be9onder")])
+    elif current_box.get("is_collab_pack"):
         keyboard.append([InlineKeyboardButton("💬 Написать @Be9onder", url="https://t.me/Be9onder")])
     elif current_box.get("is_injustice_box"):
         keyboard.append([InlineKeyboardButton(f"💰 Купить за {display_price} бэт-коинов", callback_data="shop_buy_injustice_box")])
@@ -13314,6 +13331,211 @@ async def buy_injustice_box(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             await query.answer("❌ Ошибка при покупке бокса", show_alert=True)
         except:
             pass
+
+async def add_collab_pack(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Админская команда: начислить Collaboration Pack игроку по ID или @никнейму."""
+    try:
+        user_id = str(update.effective_user.id)
+        data = load_data()
+        
+        if not is_admin(user_id, data):
+            await update.message.reply_text("🚫 Только для администратора!")
+            return
+        
+        if not context.args or len(context.args) < 2:
+            await update.message.reply_text(
+                "ℹ️ **Формат команды:**\n"
+                "`/add_collab_pack [ID_или_@никнейм] [количество]`\n\n"
+                "**Примеры:**\n"
+                "`/add_collab_pack 881692999 1` — выдать 1 пак\n"
+                "`/add_collab_pack @username 3` — выдать 3 пака (придёт 3 сообщения)",
+                parse_mode="Markdown"
+            )
+            return
+        
+        target_input = context.args[0]
+        try:
+            amount = int(context.args[1])
+        except ValueError:
+            await update.message.reply_text("❌ Количество должно быть числом!")
+            return
+        
+        if amount <= 0:
+            await update.message.reply_text("❌ Количество должно быть больше 0!")
+            return
+        
+        # Определяем ID игрока
+        target_user_id = None
+        if target_input.startswith("@"):
+            username_to_find = target_input[1:].strip().lower()
+            for uid, udata in data["users"].items():
+                if udata.get("username", "").lower() == username_to_find:
+                    target_user_id = uid
+                    break
+            if not target_user_id:
+                await update.message.reply_text(f"⚠️ Игрок с никнеймом @{username_to_find} не найден!")
+                return
+        else:
+            target_user_id = target_input
+        
+        if target_user_id not in data["users"]:
+            await update.message.reply_text("❌ Игрок с таким ID не найден!")
+            return
+        
+        # Инициализируем поле, если его нет
+        if "pending_collab_packs" not in data["users"][target_user_id]:
+            data["users"][target_user_id]["pending_collab_packs"] = 0
+        
+        # Отправляем игроку ОТДЕЛЬНОЕ сообщение для каждого пака
+        # Это гарантирует, что у каждого пака будет своя уникальная кнопка
+        success_count = 0
+        for _ in range(amount):
+            data["users"][target_user_id]["pending_collab_packs"] += 1
+            new_total = data["users"][target_user_id]["pending_collab_packs"]
+            save_data(data)
+            
+            try:
+                caption = (
+                    f"🎁 <b>Вам начислен Collaboration Pack!</b>\n\n"
+                    f"📦 Всего накоплено: <b>{new_total}</b>\n\n"
+                    f"Нажмите кнопку ниже, чтобы открыть его прямо сейчас!"
+                )
+                keyboard = [[InlineKeyboardButton("🎁 Открыть Collaboration Pack", callback_data="open_collab_single")]]
+                
+                await context.bot.send_photo(
+                    chat_id=int(target_user_id),
+                    photo=COLLAB_PACK_IMAGE, # Убедись, что эта константа задана в начале файла!
+                    caption=caption,
+                    reply_markup=InlineKeyboardMarkup(keyboard),
+                    parse_mode="HTML"
+                )
+                success_count += 1
+            except Exception as notify_err:
+                logger.warning(f"Не удалось отправить фото коллаб пака игроку {target_user_id}: {notify_err}")
+                # Запасной вариант: текст
+                try:
+                    await context.bot.send_message(
+                        chat_id=int(target_user_id),
+                        text=caption,
+                        reply_markup=InlineKeyboardMarkup(keyboard),
+                        parse_mode="HTML"
+                    )
+                    success_count += 1
+                except:
+                    pass
+        
+        await update.message.reply_text(
+            f"✅ **Collaboration Pack выдан!**\n"
+            f"👤 Игрок: {target_user_id}\n"
+            f"📦 Успешно отправлено сообщений: {success_count} из {amount}"
+        )
+        logger.info(f"Админ выдал {amount} Collaboration Pack игроку {target_user_id}")
+        
+    except Exception as e:
+        logger.error(f"Ошибка add_collab_pack: {e}", exc_info=True)
+        await update.message.reply_text("❌ Ошибка при выдаче Collaboration Pack")
+
+async def open_collab_pack(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Открывает Collaboration Pack и удаляет сообщение с кнопкой после использования."""
+    try:
+        query = update.callback_query
+        user_id = str(query.from_user.id)
+        data = load_data()
+        user_data = data["users"].get(user_id)
+        
+        if not user_data:
+            await query.answer("❌ Профиль не найден", show_alert=True)
+            return
+        
+        pending = user_data.get("pending_collab_packs", 0)
+        
+        # ⭐ ГЛАВНАЯ ПРОВЕРКА: Если паков нет, удаляем сообщение с кнопкой ⭐
+        if pending <= 0:
+            await query.answer("❌ Этот пак уже был открыт!", show_alert=True)
+            try:
+                await query.message.delete()
+            except:
+                # Если удалить не вышло, просто убираем клавиатуру
+                await query.edit_message_text("✅ Пак уже открыт.", reply_markup=None)
+            return
+        
+        # Проверяем, что список карт не пуст
+        if not COLLAB_PACK_CARD_IDS:
+            await query.answer("❌ Список карт Collaboration Pack пуст!", show_alert=True)
+            return
+        
+        # Выбираем случайную карту из списка
+        card_id = random.choice(COLLAB_PACK_CARD_IDS)
+        card = find_card_by_id(card_id, data["cards"])
+        
+        if not card:
+            await query.answer("❌ Ошибка: карта из пака не найдена в базе!", show_alert=True)
+            return
+        
+        # ⭐ Списываем 1 пак и добавляем карту ⭐
+        user_data["pending_collab_packs"] = pending - 1
+        user_data.setdefault("cards", []).append(card_id)
+        save_data(data)
+        
+        # Формируем caption для новой карты
+        caption = (
+            f"🎉 <b>Collaboration Pack открыт!</b>\n\n"
+            f"🃏 Вы получили карту: <b>{card['title']}</b>\n"
+            f"🌟 Редкость: {card['rarity']}\n\n"
+            f"📦 Осталось нераспечатанных паков: {user_data['pending_collab_packs']}"
+        )
+        
+        # Определяем тип медиа
+        media_source = card.get("media_source", "url")
+        media_value = card.get("file_id") if media_source == "file_id" else card.get("image_url", "")
+        is_animation = (
+            card.get("media_type") == "animation" or 
+            (isinstance(media_value, str) and media_value.lower().endswith((".mp4", ".webm", ".gif")))
+        )
+        
+        # Клавиатура под НОВЫМ сообщением с картой (чтобы можно было вернуться в магазин, если хочется)
+        card_keyboard = [[InlineKeyboardButton("🔙 В магазин", callback_data="shop_menu")]]
+        
+        # ⭐ Отправляем карту ОТДЕЛЬНЫМ сообщением ⭐
+        try:
+            if is_animation:
+                await context.bot.send_animation(
+                    chat_id=query.message.chat_id,
+                    animation=media_value,
+                    caption=caption,
+                    reply_markup=InlineKeyboardMarkup(card_keyboard),
+                    parse_mode="HTML"
+                )
+            else:
+                await context.bot.send_photo(
+                    chat_id=query.message.chat_id,
+                    photo=media_value,
+                    caption=caption,
+                    reply_markup=InlineKeyboardMarkup(card_keyboard),
+                    parse_mode="HTML"
+                )
+        except Exception as send_err:
+            logger.warning(f"Не удалось отправить медиа: {send_err}. Отправляю текст.")
+            await context.bot.send_message(
+                chat_id=query.message.chat_id,
+                text=caption,
+                reply_markup=InlineKeyboardMarkup(card_keyboard),
+                parse_mode="HTML"
+            )
+        
+        # ⭐ УДАЛЯЕМ старое сообщение с кнопкой "Открыть", чтобы её нельзя было нажать снова ⭐
+        try:
+            await query.message.delete()
+        except Exception as del_err:
+            logger.warning(f"Не удалось удалить сообщение с кнопкой: {del_err}")
+            # Запасной вариант: убираем кнопку из сообщения
+            await query.edit_message_text("✅ Collaboration Pack успешно открыт!", reply_markup=None)
+        
+        logger.info(f"Игрок {user_id} открыл Collaboration Pack, получил карту #{card_id}")
+        
+    except Exception as e:
+        logger.error(f"Ошибка open_collab_pack: {e}", exc_info=True)
+        await query.answer("❌ Ошибка при открытии пака", show_alert=True)
         
 # ===== ЗАПУСК БОТА =====
 
@@ -13392,6 +13614,7 @@ def main() -> None:
             CommandHandler("clans_list", clans_list_command),
             CommandHandler("give_rolls_box", give_rolls_box),
             CommandHandler("cancel", cancel_command),
+            CommandHandler("add_collab_pack", add_collab_pack),
             MessageHandler(filters.PHOTO | filters.VIDEO | filters.ANIMATION, handle_message),
             MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message),
             CallbackQueryHandler(mycards_callback, pattern=r"^(mycards_|barracks_|card_).*"),
@@ -13431,6 +13654,7 @@ def main() -> None:
             CallbackQueryHandler(shop_open_rolls_box, pattern=r"^shop_open_rolls_box$"),
             CallbackQueryHandler(open_single_rolls_box, pattern=r"^open_single_rolls_box$"),
             CallbackQueryHandler(clan_shop_max_expanded, pattern=r"^clan_shop_max_expanded$"),
+            CallbackQueryHandler(open_collab_pack, pattern=r"^open_collab_single$"),
         ]
 
         for handler in handlers:
