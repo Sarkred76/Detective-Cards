@@ -7049,7 +7049,7 @@ SHOP_DONATE_IMAGE = "https://files.catbox.moe/1tcx0h.jpg"    # Донат
 SEASON_BOX_IMAGE = "https://files.catbox.moe/a3lmex.jpg"
 ROLLS_BOX_IMAGE = "https://files.catbox.moe/ubyjxo.jpg"
 INJUSTICE_BOX_IMAGE = "https://ibb.co/jkRZDSPn"
-COLLAB_PACK_IMAGE = "AgACAgIAAxkBAAIgNmr1pyrGr7Hw0cvD4jybCkL0zWHuAALKHmsbBrGxS1kDT34h6HqkAQADAgADeQADPQQ"
+COLLAB_PACK_IMAGE = "https://ibb.co/FbBxtTvH"
 
 COLLAB_PACK_CARD_IDS = [319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333]
 
