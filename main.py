@@ -45,6 +45,8 @@ from trade_functions import (
 )
 from telegram.error import NetworkError, TimedOut
 from dotenv import load_dotenv
+from storage import load_data, save_data, init_storage
+import admin_db
 load_dotenv()
 
 # ===== КОНФИГУРАЦИЯ =====
@@ -467,58 +469,6 @@ def migrate_data(data: Dict) -> Dict:
     
     return data
 
-# ⭐ ГЛОБАЛЬНЫЙ КЭШ ⭐
-import time
-_data_cache = {
-    "data": None,
-    "last_load": 0,
-}
-CACHE_TTL = 5  # секунд
-
-def load_data() -> Dict[str, Any]:
-    """Загружает данные с кэшированием и миграцией."""
-    current_time = time.time()
-    
-    # ⭐ Если кэш актуален — возвращаем его ⭐
-    if _data_cache["data"] is not None and (current_time - _data_cache["last_load"]) < CACHE_TTL:
-        return _data_cache["data"]
-    
-    # ⭐ Иначе читаем с диска ⭐
-    if os.path.exists(DATA_FILE):
-        try:
-            with open(DATA_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            
-            # ⭐ ПРИМЕНЯЕМ МИГРАЦИЮ (только при чтении с диска!) ⭐
-            data = migrate_data(data)
-            
-            # ⭐ Сохраняем в кэш ⭐
-            _data_cache["data"] = data
-            _data_cache["last_load"] = current_time
-            return data
-            
-        except Exception as e:
-            logger.error(f"Ошибка загрузки данных: {e}")
-            # ⭐ При ошибке возвращаем кэш или пустую структуру ⭐
-            if _data_cache["data"] is not None:
-                return _data_cache["data"]
-            return {
-                "users": {},
-                "cards": [],
-                "season": 1,
-                "admins": [INITIAL_ADMIN_ID],
-                "active_trades": {},
-            }
-    
-    # ⭐ Файла нет — возвращаем пустую структуру ⭐
-    return {
-        "users": {},
-        "cards": [],
-        "season": 1,
-        "admins": [INITIAL_ADMIN_ID],
-        "active_trades": {},
-    }
-
 def check_casino_reset(user_data: Dict) -> None:
     """Проверяет и выполняет сброс попыток казино в 00:00 МСК."""
     from datetime import datetime, timezone, timedelta
@@ -536,43 +486,6 @@ def check_casino_reset(user_data: Dict) -> None:
         
         user_data["casino_attempts"] = max_attempts
         user_data["last_casino_reset"] = current_day_start_ts
-
-def save_data(data: Dict[str, Any]) -> None:
-    """Сохраняет данные в файл, компактно оформляя списки, и обновляет кэш."""
-    try:
-        # ⭐ 1. Применяем миграцию перед сохранением ⭐
-        data = migrate_data(data)
-        
-        # 2. Превращаем данные в JSON строку с отступами
-        json_str = json.dumps(data, ensure_ascii=False, indent=4)
-        
-        # 3. Используем регулярное выражение, чтобы найти все списки [...] 
-        # и удалить внутри них переносы строк, оставив только пробелы
-        # Это сделает вид: "cards": [1, 2, 3, 4, 5] вместо многострочного списка
-        
-        def replace_newlines_in_lists(match):
-            content = match.group(0)
-            # Заменяем переносы строк и табуляции на пробелы внутри найденного блока
-            cleaned = re.sub(r'[\n\r\t]+', ' ', content)
-            # Убираем лишние пробелы
-            cleaned = re.sub(r'\s+', ' ', cleaned)
-            return cleaned
-
-        # Ищем паттерны списков
-        json_str_compact = re.sub(r'\[.*?\]', replace_newlines_in_lists, json_str, flags=re.DOTALL)
-
-        with open(DATA_FILE, "w", encoding="utf-8") as f:
-            f.write(json_str_compact)
-            f.flush()
-            os.fsync(f.fileno())
-        
-        # ⭐ 4. Обновляем кэш после успешного сохранения ⭐
-        _data_cache["data"] = data
-        _data_cache["last_load"] = time.time()
-        
-    except Exception as e:
-        logger.error(f"Ошибка сохранения данных: {e}")
-
 
 def is_admin(user_id: str, data: Dict[str, Any]) -> bool:
     """Проверяет, является ли пользователь администратором."""
@@ -13543,12 +13456,16 @@ def main() -> None:
     try:
         if BOT_TOKEN == "ВАШ_ТОКЕН_БОТА" or INITIAL_ADMIN_ID == "ВАШ_ID_АДМИНА":
             print("ЗАМЕНИТЕ BOT_TOKEN И INITIAL_ADMIN_ID НА РЕАЛЬНЫЕ ЗНАЧЕНИЯ!")
-            input("Нажмите Enter для выхода...")
             return
 
-        if not os.path.exists(DATA_FILE):
-            save_data(load_data())
-            print("Создан новый файл данных")
+        init_storage(
+            migrate=migrate_data,
+            default_factory=lambda: {
+                "users": {}, "cards": [], "season": 1,
+                "admins": [INITIAL_ADMIN_ID], "active_trades": {},
+            },
+            legacy_json_path=DATA_FILE,
+        )
 
         # Регистрируем обработчики
         application = Application.builder().token(BOT_TOKEN).build()
@@ -13615,6 +13532,8 @@ def main() -> None:
             CommandHandler("give_rolls_box", give_rolls_box),
             CommandHandler("cancel", cancel_command),
             CommandHandler("add_collab_pack", add_collab_pack),
+            CommandHandler("export_data", admin_db.export_data_command),
+            CommandHandler("reload_db", admin_db.reload_db_command),
             MessageHandler(filters.PHOTO | filters.VIDEO | filters.ANIMATION, handle_message),
             MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message),
             CallbackQueryHandler(mycards_callback, pattern=r"^(mycards_|barracks_|card_).*"),
@@ -13669,7 +13588,6 @@ def main() -> None:
     except Exception as e:
         logger.critical(f"Критическая ошибка: {e}")
         print(f"Ошибка запуска: {e}")
-        input("Нажмите Enter для выхода...")
 
 __all__ = [
 'load_data',
