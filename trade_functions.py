@@ -12,8 +12,10 @@ from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     InputMediaPhoto,
+    InputMediaAnimation,
 )
 from telegram.ext import ContextTypes
+from storage import load_data, save_data
 
 # ⭐ ИМПОРТ ФУНКЦИЙ ИЗ MAIN.PY ⭐
 # Эти функции будут импортированы в main.py
@@ -45,22 +47,6 @@ def find_card_by_id(card_id: int, cards: List[Dict]) -> Optional[Dict]:
         if card["id"] == card_id:
             return card
     return None
-
-
-def load_data() -> Dict[str, Any]:
-    """Загружает данные из файла."""
-    # ⭐ ВАЖНО: Эта функция должна быть в main.py или отдельном utils.py ⭐
-    # Для работы трейда нужно импортировать её из main.py
-    from main import load_data as main_load_data
-    return main_load_data()
-
-
-def save_data(data: Dict[str, Any]) -> None:
-    """Сохраняет данные в файл."""
-    # ⭐ ВАЖНО: Эта функция должна быть в main.py или отдельном utils.py ⭐
-    from main import save_data as main_save_data
-    main_save_data(data)
-
 
 def is_admin(user_id: str, data: Dict[str, Any]) -> bool:
     """Проверяет, является ли пользователь администратором."""
