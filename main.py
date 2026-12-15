@@ -47,6 +47,8 @@ from telegram.error import NetworkError, TimedOut
 from dotenv import load_dotenv
 from storage import load_data, save_data, init_storage
 import admin_db
+from media_tools import send_card
+import media_tools
 load_dotenv()
 
 # ===== КОНФИГУРАЦИЯ =====
@@ -597,80 +599,6 @@ def generate_card_caption(
         )
     return caption
 
-async def send_card(
-    update_or_chat_id,
-    card: Dict,
-    context: ContextTypes.DEFAULT_TYPE,
-    caption: Optional[str] = None,
-    reply_markup: Optional[InlineKeyboardMarkup] = None,
-    chat_id: Optional[int] = None
-) -> None:
-    """Отправляет карту с учётом источника медиа (URL или file_id)."""
-    if isinstance(update_or_chat_id, Update):
-        chat_id = update_or_chat_id.effective_chat.id
-    if chat_id is None:
-        return
-    
-    # ⭐ НОВОЕ: Определяем источник медиа ⭐
-    media_source = card.get("media_source", "url")
-    
-    try:
-        if media_source == "file_id":
-            # ⭐ ОТПРАВКА ПО FILE_ID ⭐
-            file_id = card.get("file_id")
-            if not file_id:
-                logger.error(f"У карты {card.get('id')} нет file_id!")
-                await context.bot.send_message(
-                    chat_id=chat_id,
-                    text=f"⚠️ Ошибка: у карты #{card.get('id')} отсутствует файл"
-                )
-                return
-            
-            if card.get("media_type") == "animation":
-                await context.bot.send_video(
-                    chat_id=chat_id,
-                    video=file_id,
-                    caption=caption,
-                    parse_mode="HTML",
-                    reply_markup=reply_markup,
-                    supports_streaming=True
-                )
-            else:
-                await context.bot.send_photo(
-                    chat_id=chat_id,
-                    photo=file_id,
-                    caption=caption,
-                    parse_mode="HTML",
-                    reply_markup=reply_markup
-                )
-        else:
-            # ⭐ СТАРАЯ ЛОГИКА: ОТПРАВКА ПО URL ⭐
-            url = card["image_url"]
-            if card.get("media_type") == "animation" or url.lower().endswith((".mp4", ".webm")):
-                await context.bot.send_video(
-                    chat_id=chat_id,
-                    video=url,
-                    caption=caption,
-                    parse_mode="HTML",
-                    reply_markup=reply_markup,
-                    supports_streaming=True
-                )
-            else:
-                await context.bot.send_photo(
-                    chat_id=chat_id,
-                    photo=url,
-                    caption=caption,
-                    parse_mode="HTML",
-                    reply_markup=reply_markup
-                )
-    except Exception as e:
-        logger.error(f"Ошибка отправки карты: {e}")
-        logger.error(f"URL/file_id: {card.get('image_url') or card.get('file_id')}")
-        await context.bot.send_message(
-            chat_id=chat_id,
-            text=f"⚠️ Не удалось загрузить карту #{card.get('id')}"
-        )
-
 def is_batpass_active(user_data: Dict) -> bool:
     """Проверяет, активен ли Бэт-пасс у игрока."""
     if not user_data.get("has_batpass", False):
@@ -849,8 +777,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         # ⭐ Отправляем уведомление рефереру 
                         try:
                             if reward_card:
-                                caption = f"🎁 **Награда за реферала!**\n\nВы получили карту: **{reward_card['title']}** ({reward_card['rarity']})!\n\n{reward_text}"
-                                await send_card(context, referrer_id, reward_card, caption=caption)
+                                caption = f"🎁 <b>Награда за реферала!</b>\n\nВы получили карту: <b>{html.escape(reward_card['title'])}</b> ({reward_card['rarity']})!"
+                                await send_card(None, reward_card, context, caption=caption, chat_id=int(referrer_id))
                             else:
                                 await context.bot.send_message(
                                     chat_id=referrer_id,
@@ -13534,6 +13462,8 @@ def main() -> None:
             CommandHandler("add_collab_pack", add_collab_pack),
             CommandHandler("export_data", admin_db.export_data_command),
             CommandHandler("reload_db", admin_db.reload_db_command),
+            CommandHandler("check_media", media_tools.check_media_command),
+            CommandHandler("migrate_media", media_tools.migrate_media_command),
             MessageHandler(filters.PHOTO | filters.VIDEO | filters.ANIMATION, handle_message),
             MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message),
             CallbackQueryHandler(mycards_callback, pattern=r"^(mycards_|barracks_|card_).*"),
