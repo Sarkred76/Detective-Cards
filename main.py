@@ -46,6 +46,7 @@ from trade_functions import (
 from telegram.error import NetworkError, TimedOut
 from dotenv import load_dotenv
 from storage import load_data, save_data, init_storage
+import advent_event
 import admin_db
 from media_tools import send_card
 import media_tools
@@ -800,11 +801,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         
         # Показываем главное меню
-        keyboard = [
-            [KeyboardButton("🔍 Получить досье")],
-            [KeyboardButton("📁 Мой архив")],
-            [KeyboardButton("📋 Меню")],
-        ]
+        keyboard = advent_event.main_keyboard_rows(user_id)
         reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
         if user_id in data["users"]:
@@ -871,6 +868,10 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             response += "/add_injustice_points [@никнейм] [сторона] [очки]- выдать очки противостояния стороне\n"
             response += "/maintenance - включить режим тех работ\n"
             response += "/clans_list - список всех кланов и их участников с @никнеймами\n"
+            response += "/add_snowflakes [@никнейм] [кол-во] - выдать/списать снежинки\n"
+            response += "/event_date [ГГГГ-ММ-ДД|off] - тестовая дата ивента (только для админов)\n"
+            response += "/advent_reset [@никнейм] - сбросить отметки адвент-календаря\n"
+            response += "/advent_announce - объявление ивента + обновление кнопки у всех\n"
             response += "/give_rolls_box [@никнейм\\] [кол-во\\] - выдать накопительный Rolls-Box\n"
             
         response += "💡 Нужна помощь?\n"
@@ -1843,6 +1844,7 @@ async def my_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             f"📈 По редкостям:\n"
             f"{rarity_text}"
             f"🔍 Бесплатные попытки: {user_data.get('free_rolls', 0)}\n"
+            f"{advent_event.profile_line(user_data)}"
         )
         
         # ⭐ КНОПКИ ПРОФИЛЯ ⭐
@@ -1932,11 +1934,7 @@ async def process_other_username(update: Update, context: ContextTypes.DEFAULT_T
                 del context.user_data[user_id]
     
             # ⭐ Убираем ReplyKeyboard и возвращаем главное меню ⭐
-            main_keyboard = [
-                [KeyboardButton("🔍 Получить досье")],
-                [KeyboardButton("📁 Мой архив")],
-                [KeyboardButton("📋 Меню")],
-            ]
+            main_keyboard = advent_event.main_keyboard_rows(user_id)
             await update.message.reply_text(
                 "❌ Расследование отменено.\n"
                 "Вы вернулись в главное меню.",
@@ -2117,11 +2115,7 @@ async def show_other_profile(
         )
 
          # ⭐ Убираем ReplyKeyboard и возвращаем главное меню ⭐
-        main_keyboard = [
-            [KeyboardButton("🔍 Получить досье")],
-            [KeyboardButton("📁 Мой архив")],
-            [KeyboardButton("📋 Меню")],
-        ]
+        main_keyboard = advent_event.main_keyboard_rows(str(update.effective_user.id))
         await update.message.reply_text(
             "🔍",
             reply_markup=ReplyKeyboardMarkup(main_keyboard, resize_keyboard=True)
@@ -2880,6 +2874,14 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 return
         # ===== ДОБАВИТЬ В НАЧАЛО handle_message() =====
 
+        # ⭐ ИВЕНТ: Адвент-календарь / Ивентовый магазин ⭐
+        if text == advent_event.CALENDAR_BUTTON:
+            await advent_event.advent_menu(update, context)
+            return
+        if text == advent_event.SHOP_BUTTON:
+            await advent_event.event_shop_open(update, context)
+            return
+
         # ⭐ КНОПКА "🏰 Кланы" в главном меню ⭐
         if text == "🏰 Кланы":
             await clan_menu(update, context)
@@ -2975,11 +2977,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             if user_id in context.user_data and context.user_data[user_id].get("step") == "battle_find_opponent":
                 del context.user_data[user_id]["step"]
             
-            keyboard = [
-                [KeyboardButton("🔍 Получить досье")],
-                [KeyboardButton("📁 Мой архив")],
-                [KeyboardButton("📋 Меню")],
-            ]
+            keyboard = advent_event.main_keyboard_rows(user_id)
             reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
             await update.message.reply_text(
                 "🏠 Главное меню\nДобро пожаловать! Используйте кнопки ниже:",
@@ -8901,6 +8899,8 @@ async def notify_quest_completed(context: ContextTypes.DEFAULT_TYPE, chat_id: in
         reward_text = f"{quest['reward_amount']} бесплатная попытка 🔍"
     elif quest["reward_type"] == "rep_points":
         reward_text = f"{quest['reward_amount']} очков репутации 💥"
+    elif quest["reward_type"] == "snowflakes":
+        reward_text = advent_event.snowflakes_text(quest["reward_amount"])
     # ⭐ НОВОЕ: Супер-коины ⭐
     elif quest["reward_type"] == "super_coins":
         amount = quest["reward_amount"]
@@ -8944,6 +8944,7 @@ async def update_quest_progress(
     
     check_daily_quests_reset(user_data)
     
+    advent_event.sync_daily_rewards(user_data, user_id, DAILY_QUESTS_POOL)
     quests = user_data.get("daily_quests", [])
     changed = False
     
@@ -8958,6 +8959,8 @@ async def update_quest_progress(
                     user_data["cents"] = user_data.get("cents", 0) + quest["reward_amount"]
                 elif quest["reward_type"] == "free_rolls":
                     user_data["free_rolls"] = user_data.get("free_rolls", 0) + quest["reward_amount"]
+                elif quest["reward_type"] == "snowflakes":
+                    user_data["snowflakes"] = user_data.get("snowflakes", 0) + quest["reward_amount"]
                 # ⭐ НОВОЕ: Начисление супер-коинов в бюджет клана ⭐
                 elif quest["reward_type"] == "super_coins":
                     clan_id = get_user_clan(user_id, data)
@@ -9426,6 +9429,7 @@ async def quests_daily_view(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     
     check_daily_quests_reset(user_data)
+    advent_event.sync_daily_rewards(user_data, user_id, DAILY_QUESTS_POOL)
     save_data(data)
     
     quests = user_data.get("daily_quests", [])
@@ -9451,6 +9455,8 @@ async def quests_daily_view(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             reward_text = f"{quest['reward_amount']} 💰"
         elif quest["reward_type"] == "free_rolls":
             reward_text = f"{quest['reward_amount']} 🔍"
+        elif quest["reward_type"] == "snowflakes":
+            reward_text = f"{quest['reward_amount']} ❄️"
         elif quest["reward_type"] == "super_coins":
             reward_text = f"{quest['reward_amount']} 🪙"
         
@@ -9589,6 +9595,7 @@ async def update_weekly_quest_progress(
     
     check_weekly_quests_reset(user_data)
     
+    advent_event.sync_weekly_rewards(user_data, user_id, WEEKLY_QUESTS_POOL)
     quests = user_data.get("weekly_quests", [])
     changed = False
     
@@ -9605,6 +9612,8 @@ async def update_weekly_quest_progress(
                 elif quest["reward_type"] == "rep_points":
                     user_data["season_points"] = user_data.get("season_points", 0) + quest["reward_amount"]
                     user_data["total_points"] = user_data.get("total_points", 0) + quest["reward_amount"]
+                elif quest["reward_type"] == "snowflakes":
+                    user_data["snowflakes"] = user_data.get("snowflakes", 0) + quest["reward_amount"]
                 elif quest["reward_type"] == "super_coins":
                     clan_id = get_user_clan(user_id, data)
                     if clan_id:
@@ -9629,6 +9638,8 @@ async def update_weekly_quest_progress(
                     reward_text = f"{quest['reward_amount']} бесплатных попыток 🔍"
                 elif quest["reward_type"] == "rep_points":
                     reward_text = f"{quest['reward_amount']} очков репутации 💥"
+                elif quest["reward_type"] == "snowflakes":
+                    reward_text = advent_event.snowflakes_text(quest["reward_amount"])
                 elif quest["reward_type"] == "super_coins":
                     amount = quest["reward_amount"]
                     n = amount % 100
@@ -9683,6 +9694,7 @@ async def quests_weekly_view(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
     
     check_weekly_quests_reset(user_data)
+    advent_event.sync_weekly_rewards(user_data, user_id, WEEKLY_QUESTS_POOL)
     save_data(data)
     
     quests = user_data.get("weekly_quests", [])
@@ -9717,6 +9729,8 @@ async def quests_weekly_view(update: Update, context: ContextTypes.DEFAULT_TYPE)
             reward_text = f"{quest['reward_amount']} 🔍"
         elif quest["reward_type"] == "rep_points":
             reward_text = f"{quest['reward_amount']} 💥"
+        elif quest["reward_type"] == "snowflakes":
+            reward_text = f"{quest['reward_amount']} ❄️"
         elif quest["reward_type"] == "super_coins":
             reward_text = f"{quest['reward_amount']} 🪙"
         
@@ -13461,6 +13475,10 @@ def main() -> None:
             CommandHandler("cancel", cancel_command),
             CommandHandler("add_collab_pack", add_collab_pack),
             CommandHandler("export_data", admin_db.export_data_command),
+            CommandHandler("add_snowflakes", advent_event.add_snowflakes_command),
+            CommandHandler("event_date", advent_event.event_date_command),
+            CommandHandler("advent_reset", advent_event.advent_reset_command),
+            CommandHandler("advent_announce", advent_event.advent_announce_command),
             CommandHandler("reload_db", admin_db.reload_db_command),
             CommandHandler("check_media", media_tools.check_media_command),
             CommandHandler("migrate_media", media_tools.migrate_media_command),
@@ -13504,6 +13522,8 @@ def main() -> None:
             CallbackQueryHandler(open_single_rolls_box, pattern=r"^open_single_rolls_box$"),
             CallbackQueryHandler(clan_shop_max_expanded, pattern=r"^clan_shop_max_expanded$"),
             CallbackQueryHandler(open_collab_pack, pattern=r"^open_collab_single$"),
+            CallbackQueryHandler(advent_event.advent_callback, pattern=r"^advent_"),
+            CallbackQueryHandler(advent_event.event_shop_callback, pattern=r"^evs_"),
         ]
 
         for handler in handlers:
