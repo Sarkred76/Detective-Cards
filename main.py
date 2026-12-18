@@ -52,7 +52,7 @@ from media_tools import send_card
 import media_tools
 load_dotenv()
 
-# ===== КОНФИГУРАЦИЯ =====
+# ===== КОНФИГУРАЦИЯ =====test
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 if not BOT_TOKEN:
