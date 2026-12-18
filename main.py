@@ -13411,6 +13411,7 @@ def main() -> None:
 
         # Регистрируем обработчики
         application = Application.builder().token(BOT_TOKEN).build()
+        poker_game.register(application)
         
         # ⭐ НОВОЕ: Планируем уведомления при старте бота ⭐
         application.job_queue.run_repeating(
