@@ -13411,7 +13411,6 @@ def main() -> None:
 
         # Регистрируем обработчики
         application = Application.builder().token(BOT_TOKEN).build()
-        poker_game.register(application)
         
         # ⭐ НОВОЕ: Планируем уведомления при старте бота ⭐
         application.job_queue.run_repeating(
@@ -13530,6 +13529,8 @@ def main() -> None:
         for handler in handlers:
             application.add_handler(handler)
             application.add_handler(CallbackQueryHandler(referral_menu, pattern="^referral_menu$"))
+
+        poker_game.register(application)
         
         print("Бот успешно запущен! Ctrl+C для остановки")
         logger.info("Бот запущен")
