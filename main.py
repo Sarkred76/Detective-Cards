@@ -9,7 +9,6 @@ import random
 import time
 import html
 import datetime
-import poker_game
 from typing import Optional, Dict, Any, List
 from collections import Counter
 from telegram import (
@@ -13530,8 +13529,6 @@ def main() -> None:
         for handler in handlers:
             application.add_handler(handler)
             application.add_handler(CallbackQueryHandler(referral_menu, pattern="^referral_menu$"))
-
-        poker_game.register(application)
         
         print("Бот успешно запущен! Ctrl+C для остановки")
         logger.info("Бот запущен")
