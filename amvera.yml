@@ -5,6 +5,7 @@ meta:
     version: 3.14.3
 build:
   requirementsPath: requirements.txt
+  useCache: false
 run:
   scriptName: main.py
   persistenceMount: /data
