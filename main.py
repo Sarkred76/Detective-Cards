@@ -7,7 +7,7 @@ import re
 import html
 import random
 import time
-import html 
+import html
 import datetime
 from typing import Optional, Dict, Any, List
 from collections import Counter
@@ -47,12 +47,13 @@ from telegram.error import NetworkError, TimedOut
 from dotenv import load_dotenv
 from storage import load_data, save_data, init_storage
 import advent_event
+import poker_game
 import admin_db
 from media_tools import send_card
 import media_tools
 load_dotenv()
 
-# ===== КОНФИГУРАЦИЯ =====test
+# ===== КОНФИГУРАЦИЯ =====
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 if not BOT_TOKEN:
@@ -872,6 +873,13 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             response += "/event_date [ГГГГ-ММ-ДД|off] - тестовая дата ивента (только для админов)\n"
             response += "/advent_reset [@никнейм] - сбросить отметки адвент-календаря\n"
             response += "/advent_announce - объявление ивента + обновление кнопки у всех\n"
+            response += "/poker - мини-игра Покер (пока только для админов)\n"
+            response += "/poker_upload - загрузка 52 картинок карт для Покера\n"
+            response += "/poker_set [карта] - заменить одну картинку (пример: /poker_set 10h)\n"
+            response += "/poker_status - сколько карт Покера загружено\n"
+            response += "/poker_preview - показать все загруженные карты Покера\n"
+            response += "/poker_test [комбинация] - тестовая раздача без наград\n"
+            response += "/poker_stop - выйти из режима загрузки картинок\n"
             response += "/give_rolls_box [@никнейм\\] [кол-во\\] - выдать накопительный Rolls-Box\n"
             
         response += "💡 Нужна помощь?\n"
@@ -13530,6 +13538,8 @@ def main() -> None:
             application.add_handler(handler)
             application.add_handler(CallbackQueryHandler(referral_menu, pattern="^referral_menu$"))
         
+        poker_game.register(application)  # мини-игра «Покер»
+
         print("Бот успешно запущен! Ctrl+C для остановки")
         logger.info("Бот запущен")
         
