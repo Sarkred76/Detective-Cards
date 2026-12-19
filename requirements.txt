@@ -1,5 +1,4 @@
 # ===== Основные зависимости =====
-python-telegram-bot[job-queue]
 python-telegram-bot==22.7
 python-dotenv==1.2.2
 APScheduler>=3.10.0
