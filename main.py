@@ -10320,10 +10320,10 @@ async def daily_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 name = udata.get("username") or udata.get("first_name") or f"ID: {uid}"
                 # ⭐ ИСПРАВЛЕНИЕ: Экранируем имя ⭐
                 name_escaped = escape_markdown(name)
-                message_text += f"{i}\. {name_escaped}\n"
+                message_text += f"{i}\\. {name_escaped}\n"
             
             if len(active_today) > 20:
-                message_text += f"\.\.\. и ещё {len(active_today) - 20}\n"
+                message_text += f"\\.\\.\\. и ещё {len(active_today) - 20}\n"
         
         # ⭐ Если есть новые сегодня — показываем их список ⭐
         if new_today:
@@ -10333,10 +10333,10 @@ async def daily_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 name = udata.get("username") or udata.get("first_name") or f"ID: {uid}"
                 # ⭐ ИСПРАВЛЕНИЕ: Экранируем имя ⭐
                 name_escaped = escape_markdown(name)
-                message_text += f"{i}\. {name_escaped}\n"
+                message_text += f"{i}\\. {name_escaped}\n"
             
             if len(new_today) > 20:
-                message_text += f"\.\.\. и ещё {len(new_today) - 20}\n"
+                message_text += f"\\.\\.\\. и ещё {len(new_today) - 20}\n"
         
         await update.message.reply_text(message_text, parse_mode="Markdown")
         
