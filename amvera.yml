@@ -2,7 +2,7 @@ meta:
   environment: python
   toolchain:
     name: pip
-    version: 3.14.3
+    version: 3.13
 build:
   requirementsPath: requirements.txt
   useCache: false
