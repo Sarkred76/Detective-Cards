@@ -23,6 +23,81 @@ from storage import load_data, save_data
 
 logger = logging.getLogger(__name__)
 
+TRADE_OFFER_TTL = 24 * 3600  # предложение обмена действует 24 часа
+
+
+def _esc(value) -> str:
+    """Экранирование для parse_mode="HTML": имена игроков и названия карт могут содержать < > & _ * [ и т.п."""
+    import html as _html
+    return _html.escape(str(value), quote=False)
+
+
+def _display_name(user: Dict, fallback: str = "Игрок") -> str:
+    name = user.get("first_name") or fallback
+    if user.get("last_name"):
+        name += f" {user['last_name']}"
+    return name
+
+
+async def _edit_text(query, text: str, **kwargs):
+    """edit_message_text, который не падает на сообщениях-картинках (в них нет текста, есть подпись)."""
+    try:
+        return await query.edit_message_text(text, **kwargs)
+    except Exception as e:
+        if "no text in the message" not in str(e).lower():
+            raise
+    try:
+        return await query.edit_message_caption(
+            caption=text, reply_markup=kwargs.get("reply_markup"), parse_mode=kwargs.get("parse_mode")
+        )
+    except Exception:
+        pass
+    try:
+        await query.message.delete()
+    except Exception:
+        pass
+    return await query.get_bot().send_message(chat_id=query.message.chat_id, text=text, **kwargs)
+
+
+def _restore_offer_session(context, data: Dict, user_id: str):
+    """Сессия «просмотр предложения» из записи в БД (после перезапуска бота)."""
+    entry = data.get("active_trades", {}).get(user_id)
+    if not entry or not entry.get("cards_offered"):
+        return None
+    info = {
+        "step": "view_offered_cards",
+        "trade_partner": entry["from_user"],
+        "received_cards": entry["cards_offered"],
+        "current_offer_index": 0,
+    }
+    context.user_data[user_id] = info
+    return info
+
+
+def _restore_return_session(context, data: Dict, user_id: str):
+    """Сессия «выбор своих карт для обмена» из записи в БД (после перезапуска бота)."""
+    entry = data.get("active_trades", {}).get(user_id)
+    user = data.get("users", {}).get(user_id)
+    if not entry or not user or not entry.get("cards_offered"):
+        return None
+    full = list(user.get("cards", []))
+    if len(full) < len(entry["cards_offered"]):
+        return None
+    info = {
+        "step": "select_return_cards",
+        "trade_partner": entry["from_user"],
+        "received_cards": entry["cards_offered"],
+        "full_card_ids": full,
+        "display_card_ids": full,
+        "display_to_full_map": {i: i for i in range(len(full))},
+        "cards_count": len(entry["cards_offered"]),
+        "selected_full_indices": [],
+        "current_index": 0,
+        "user_id": user_id,
+    }
+    context.user_data[user_id] = info
+    return info
+
 # ===== ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (если нужны) =====
 
 def get_card_media_value(card: Dict) -> str:
@@ -430,7 +505,7 @@ async def trade_search_callback(update: Update, context: ContextTypes.DEFAULT_TY
         user_id = str(query.from_user.id)
 
         if user_id not in context.user_data:
-            await query.edit_message_text(text="❌ Сессия трейда истекла!")
+            await _edit_text(query, text="❌ Сессия трейда истекла!")
             return
 
         trade_info = context.user_data[user_id]
@@ -534,11 +609,11 @@ async def trade_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         if query.data == "trade_cancel":
             if user_id in context.user_data:
                 del context.user_data[user_id]
-            await query.edit_message_text("❌ Трейд отменён")
+            await _edit_text(query, "❌ Трейд отменён")
             return
         
         if user_id not in context.user_data:
-            await query.edit_message_text("❌ Сессия трейда истекла!")
+            await _edit_text(query, "❌ Сессия трейда истекла!")
             return
         
         trade_info = context.user_data[user_id]
@@ -668,7 +743,7 @@ async def trade_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 for card_id in selected_card_ids:
                     card = find_card_by_id(card_id, data["cards"])
                     if card:
-                        cards_info.append(f"• {card['title']} ({card['rarity']})")
+                        cards_info.append(f"• {_esc(card['title'])} ({_esc(card['rarity'])})")
 
                 cards_text = "\n".join(cards_info) if cards_info else "Нет карт"
 
@@ -683,7 +758,7 @@ async def trade_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                     chat_id=partner_id,
                     text=(
                         f"🔄 Вам предложили обмен!\n\n"
-                        f"👤 От: {sender_name}\n"
+                        f"👤 От: {_esc(sender_name)}\n"
                         f"🐦‍🔥 Карт в обмене: {cards_count}\n\n"
                         f"📋 Карты отправителя:\n"
                         f"{cards_text}\n\n"
@@ -712,12 +787,18 @@ async def trade_button_callback(update: Update, context: ContextTypes.DEFAULT_TY
         
         if user_id not in data.get("active_trades", {}):
             logger.warning(f"Трейд не найден для пользователя {user_id}")
-            await query.edit_message_text("❌ Трейд не найден или истёк!")
+            await _edit_text(query, "❌ Трейд не найден или истёк!")
             return
         
         trade_info = data["active_trades"][user_id]
         from_user = trade_info["from_user"]
         cards_offered = trade_info["cards_offered"]
+
+        if time.time() - trade_info.get("timestamp", 0) > TRADE_OFFER_TTL:
+            data["active_trades"].pop(user_id, None)
+            save_data(data)
+            await _edit_text(query, "❌ Трейд истёк (прошло больше 24 часов). Попросите игрока отправить предложение заново.")
+            return
         
         logger.info(f"trade_button_callback: {user_id} принимает трейд от {from_user}")
         
@@ -727,14 +808,14 @@ async def trade_button_callback(update: Update, context: ContextTypes.DEFAULT_TY
             if from_user not in data["users"]:
                 del data["active_trades"][user_id]
                 save_data(data)
-                await query.edit_message_text("❌ Игрок, который отправил трейд, больше не существует!")
+                await _edit_text(query, "❌ Игрок, который отправил трейд, больше не существует!")
                 return
             
             # Проверяем, что карты ещё существуют у отправителя
             if not cards_offered:
                 del data["active_trades"][user_id]
                 save_data(data)
-                await query.edit_message_text("❌ Карты для обмена больше не доступны!")
+                await _edit_text(query, "❌ Карты для обмена больше не доступны!")
                 return
             
             # Получаем имя отправителя
@@ -751,16 +832,15 @@ async def trade_button_callback(update: Update, context: ContextTypes.DEFAULT_TY
                 "current_offer_index": 0
             }
             
-            # Удаляем трейд из активных (чтобы не принять дважды)
-            del data["active_trades"][user_id]
-            save_data(data)
-            
-            await query.edit_message_text(
-                f"✅ Запрос принят от {sender_name}\n\n"
+            # Предложение остаётся в БД, пока получатель не ответит или не откажется:
+            # так сессию можно восстановить после перезапуска бота.
+            await _edit_text(
+                query,
+                f"✅ Запрос принят от {_esc(sender_name)}\n\n"
                 f"🐦‍🔥 Карт в обмене: {len(cards_offered)}\n\n"
                 f"📋 Просмотрите карты ниже:\n"
-                f"Используйте [<] [>] для навигации",
-                parse_mode="Markdown"
+                f"Используйте кнопки &lt; и &gt; для навигации",
+                parse_mode="HTML"
             )
             
             # Показываем первую карту
@@ -826,8 +906,10 @@ async def trade_button_callback(update: Update, context: ContextTypes.DEFAULT_TY
         
         # Отклонение трейда
         elif query.data.startswith("trade_decline_btn_"):
-            del data["active_trades"][user_id]
-            await query.edit_message_text("❌ Трейд отклонён")
+            data["active_trades"].pop(user_id, None)
+            save_data(data)
+            context.user_data.pop(user_id, None)
+            await _edit_text(query, "❌ Трейд отклонён")
             
             # Уведомляем отправителя
             try:
@@ -851,11 +933,13 @@ async def trade_offer_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         data = load_data()
         
         # Читаем из context.user_data (туда сохранили после принятия)
-        if user_id not in context.user_data:
-            await query.edit_message_text("❌ Сессия трейда истекла!")
-            return
-        
-        trade_info = context.user_data[user_id]
+        trade_info = context.user_data.get(user_id)
+        if trade_info is None:
+            # бот мог перезапуститься — восстанавливаем сессию из предложения в БД
+            trade_info = _restore_offer_session(context, data, user_id)
+            if trade_info is None:
+                await _edit_text(query, "❌ Сессия трейда истекла! Попросите игрока отправить предложение заново.")
+                return
         if trade_info.get("step") != "view_offered_cards":
             return
         
@@ -1001,23 +1085,17 @@ async def trade_offer_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         
         # Отклонение обмена
         elif query.data == "trade_offer_decline":
-            if "incoming_trade" in context.user_data.get(user_id, {}):
-                trade_info = context.user_data[user_id]["incoming_trade"]
-                from_user = trade_info["from_user"]
-                
-                del context.user_data[user_id]["incoming_trade"]
-                
-                await query.edit_message_text("❌ Трейд отклонён")
-                
-                # Уведомляем отправителя
+            offer = data.get("active_trades", {}).pop(user_id, None)
+            from_user = (offer or {}).get("from_user") or trade_info.get("trade_partner")
+            context.user_data.pop(user_id, None)
+            save_data(data)
+            await _edit_text(query, "❌ Трейд отклонён")
+            if from_user:
                 try:
-                    await context.bot.send_message(
-                        chat_id=from_user,
-                        text=f"❌ Игрок отклонил ваш запрос на обмен."
-                    )
-                except:
+                    await context.bot.send_message(chat_id=from_user, text="❌ Игрок отклонил ваш запрос на обмен.")
+                except Exception:
                     pass
-        
+
     except Exception as e:
         logger.error(f"Ошибка trade_offer_callback: {e}")
         await query.answer("❌ Произошла ошибка", show_alert=True)
@@ -1028,14 +1106,25 @@ async def trade_return_callback(update: Update, context: ContextTypes.DEFAULT_TY
         query = update.callback_query
         await query.answer()
         user_id = str(query.from_user.id)  # Это ПОЛУЧАТЕЛЬ (Игрок Б)
-        if user_id not in context.user_data:
-            await query.edit_message_text("❌ Сессия трейда истекла!")
-            return
-        trade_info = context.user_data[user_id]
-        if trade_info.get("step") != "select_return_cards":
-            await query.edit_message_text("❌ Сессия выбора карт истекла!")
-            return
         data = load_data()
+        trade_info = context.user_data.get(user_id)
+
+        # Игрок нажал «Поиск», но не ввёл запрос, а потом нажал кнопку — возвращаемся к выбору карт
+        if (trade_info and trade_info.get("step") == "search_mode"
+                and trade_info.get("previous_step_before_search") == "select_return_cards"):
+            trade_info["step"] = "select_return_cards"
+            trade_info.pop("previous_step_before_search", None)
+
+        if not trade_info or trade_info.get("step") != "select_return_cards":
+            # Сессия потеряна (перезапуск бота или другое действие игрока) — восстанавливаем из БД
+            restored = _restore_return_session(context, data, user_id)
+            if restored is None:
+                await _edit_text(query, "❌ Сессия трейда истекла. Попросите игрока отправить предложение заново.")
+                return
+            await _show_trade_card(query, context, restored, restored["display_card_ids"], 0)
+            await query.message.reply_text("♻️ Сессия восстановлена. Выберите карты заново и нажмите «Далее».")
+            return
+
         display_card_ids = trade_info.get("display_card_ids", [])
         
         # Навигация
@@ -1185,7 +1274,9 @@ async def trade_return_callback(update: Update, context: ContextTypes.DEFAULT_TY
     
             # ⭐ СОХРАНЯЕМ В ФАЙЛ ⭐
             data = load_data()
-            data["active_trades"][partner_id] = {
+            trades = data.setdefault("active_trades", {})
+            previous_entry = trades.get(partner_id)  # на случай отката
+            trades[partner_id] = {
                 "from_user": partner_id,
                 "receiver_id": user_id,
                 "sender_cards": received_cards,
@@ -1194,67 +1285,64 @@ async def trade_return_callback(update: Update, context: ContextTypes.DEFAULT_TY
                 "timestamp": int(time.time())
             }
             save_data(data)
-    
-            # ⭐ Очищаем context.user_data Получателя ⭐
-            if user_id in context.user_data:
-                del context.user_data[user_id]
-    
+
             # Отправляем уведомление отправителю (Игрок А)
             try:
-                sender_data = data["users"].get(user_id, {})
-                sender_name = sender_data.get("first_name", "Игрок")
-                if sender_data.get("last_name"):
-                    sender_name += f" {sender_data['last_name']}"
-        
-                # Информация о картах получателя
-                return_cards_info = []
-                for card_id in selected_card_ids:
-                    card = find_card_by_id(card_id, data["cards"])
-                    if card:
-                        return_cards_info.append(f"• {card['title']} ({card['rarity']})")
-                return_cards_text = "\n".join(return_cards_info) if return_cards_info else "Нет карт"
-        
-                # Информация о картах отправителя (что он получит)
-                offered_cards_info = []
-                for card_id in received_cards:
-                    card = find_card_by_id(card_id, data["cards"])
-                    if card:
-                        offered_cards_info.append(f"• {card['title']} ({card['rarity']})")
-                offered_cards_text = "\n".join(offered_cards_info) if offered_cards_info else "Нет карт"
-        
-                # Инлайн-кнопки для подтверждения
+                receiver_name = _display_name(data["users"].get(user_id, {}))
+
+                def _cards_text(ids):
+                    lines = []
+                    for cid in ids:
+                        c = find_card_by_id(cid, data["cards"])
+                        if c:
+                            lines.append(f"• {_esc(c['title'])} ({_esc(c['rarity'])})")
+                    return "\n".join(lines) if lines else "Нет карт"
+
                 keyboard = [
                     [
                         InlineKeyboardButton("✅ Подтвердить обмен", callback_data=f"trade_final_confirm_{user_id}"),
                         InlineKeyboardButton("❌ Отменить", callback_data=f"trade_final_decline_{user_id}"),
                     ]
                 ]
-        
                 await context.bot.send_message(
                     chat_id=partner_id,
                     text=(
                         f"🔄 Игрок готов к обмену!\n"
-                        f"👤 {sender_name} предлагает:\n"
-                        f"{return_cards_text}\n"
+                        f"👤 {_esc(receiver_name)} предлагает:\n"
+                        f"{_cards_text(selected_card_ids)}\n"
                         f"📋 Ваше предложение:\n"
-                        f"{offered_cards_text}\n"
+                        f"{_cards_text(received_cards)}\n"
                         f"Нажмите кнопку для подтверждения:"
                     ),
                     reply_markup=InlineKeyboardMarkup(keyboard),
-                    parse_mode="Markdown"
-                )
-        
-                try:
-                    await query.message.delete()
-                except:
-                    pass
-                await query.message.reply_text(
-                    "✅ Ваш ответ отправлен!\n"
-                    "⏳ Ожидайте подтверждения от отправителя..."
+                    parse_mode="HTML"
                 )
             except Exception as notify_error:
                 logger.error(f"Не удалось уведомить отправителя: {notify_error}")
-                await query.answer("❌ Ошибка при отправке подтверждения", show_alert=True)
+                # Откат: ответ не дошёл. Сессия сохранена — игрок может нажать «Далее» ещё раз.
+                if previous_entry is None:
+                    trades.pop(partner_id, None)
+                else:
+                    trades[partner_id] = previous_entry
+                save_data(data)
+                await query.message.reply_text(
+                    "❌ Не удалось отправить ответ отправителю (возможно, он остановил бота). "
+                    "Попробуйте нажать «Далее» ещё раз позже."
+                )
+                return
+
+            # Успех: исходное предложение обработано, сессия получателя закрыта
+            trades.pop(user_id, None)
+            save_data(data)
+            context.user_data.pop(user_id, None)
+            try:
+                await query.message.delete()
+            except Exception:
+                pass
+            await query.message.reply_text(
+                "✅ Ваш ответ отправлен!\n"
+                "⏳ Ожидайте подтверждения от отправителя..."
+            )
     except Exception as e:
         logger.error(f"Ошибка trade_return_callback: {e}")
         await query.answer("❌ Произошла ошибка", show_alert=True)
@@ -1270,12 +1358,12 @@ async def trade_final_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         data = load_data()
         # ⭐ ЧИТАЕМ ИЗ ФАЙЛА ВМЕСТО context.user_data ⭐
         if user_id not in data.get("active_trades", {}):
-            await query.edit_message_text("❌ Трейд не найден или истёк!")
+            await _edit_text(query, "❌ Трейд не найден или истёк!")
             return
         trade_info = data["active_trades"][user_id]
         # Проверяем шаг
         if trade_info.get("step") != "waiting_sender_confirm":
-            await query.edit_message_text("❌ Трейд не ожидает подтверждения!")
+            await _edit_text(query, "❌ Трейд не ожидает подтверждения!")
             return
         partner_id = trade_info.get("receiver_id") or trade_info.get("from_user")  # ID получателя (Игрок Б)
         received_cards = trade_info.get("sender_cards", [])  # Карты, которые отправитель предлагает
@@ -1283,7 +1371,7 @@ async def trade_final_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         # Подтверждение обмена
         if query.data.startswith("trade_final_confirm_"):
             if not selected_return_cards:
-                await query.edit_message_text("❌ Ошибка: карты партнёра не найдены!")
+                await _edit_text(query, "❌ Ошибка: карты партнёра не найдены!")
                 return
             # Выполняем обмен
             user_data = data["users"][user_id]
@@ -1311,7 +1399,7 @@ async def trade_final_callback(update: Update, context: ContextTypes.DEFAULT_TYP
                 del context.user_data[user_id]
             if partner_id in context.user_data:
                 del context.user_data[partner_id]
-            await query.edit_message_text(
+            await _edit_text(query, 
                 "✅ Обмен завершён!\n",
                 parse_mode="Markdown"
             )
@@ -1338,7 +1426,7 @@ async def trade_final_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             if partner_id in context.user_data:
                 del context.user_data[partner_id]
                 
-            await query.edit_message_text("❌ Обмен отменён")
+            await _edit_text(query, "❌ Обмен отменён")
             
             # Уведомляем получателя
             try:
