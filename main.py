@@ -3891,7 +3891,17 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         
         # ⭐ ДОБАВЛЯЕМ universe В СПИСОК ДОПУСТИМЫХ ПАРАМЕТРОВ ⭐
-        valid_params = ["title", "url", "rarity", "available", "catchphrase", "universe", 'media_type']
+        valid_params = [
+            "title",
+            "url",
+            "rarity",
+            "available",
+            "catchphrase",
+            "universe",
+            "media_type",
+            "hp",
+            "attack"
+        ]
         if param not in valid_params:
             await update.message.reply_text(
                 f"⚠️ Неверный параметр! Доступные: {', '.join(valid_params)}"
@@ -3899,6 +3909,24 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         
         old_value = card.get(param, "не задано")
+
+        # Игровые характеристики карточки
+        elif param in ["hp", "attack"]:
+            try:
+                new_stat = int(new_value)
+
+                if new_stat < 0:
+                    raise ValueError
+
+            except ValueError:
+                await update.message.reply_text(
+                    "⚠️ Характеристика должна быть целым неотрицательным числом."
+                )
+                return
+
+            card[param] = new_stat
+            display_new = new_stat
+            display_old = old_value
         
         if param == "available":
             new_value_bool = new_value.lower() in ["true", "1", "yes", "вкл", "on", "да"]
