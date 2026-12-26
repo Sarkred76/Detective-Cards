@@ -3911,7 +3911,7 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         old_value = card.get(param, "не задано")
 
         # Игровые характеристики карточки
-        elif param in ["hp", "attack"]:
+        if param in ["hp", "attack"]:
             try:
                 new_stat = int(new_value)
 
