@@ -48,6 +48,7 @@ from dotenv import load_dotenv
 from storage import load_data, save_data, init_storage
 import advent_event
 import poker_game
+import side_rewards
 import admin_db
 from media_tools import send_card
 import media_tools
@@ -880,6 +881,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             response += "/poker_preview - показать все загруженные карты Покера\n"
             response += "/poker_test [комбинация] - тестовая раздача без наград\n"
             response += "/poker_stop - выйти из режима загрузки картинок\n"
+            response += "/give_side [сторона] [cents|card|rollsbox] [значение] [confirm] - выдать награду всем игрокам стороны Противостояния\n"
             response += "/give_rolls_box [@никнейм\\] [кол-во\\] - выдать накопительный Rolls-Box\n"
             
         response += "💡 Нужна помощь?\n"
@@ -8746,7 +8748,6 @@ async def submenu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             [KeyboardButton("👤 Личное дело")],
             [KeyboardButton("📜 Квесты"), KeyboardButton("🏰 Кланы")],
             [KeyboardButton("🛍️ Магазин"), KeyboardButton("🍺 Бар")],
-            [KeyboardButton("⚔️ Противостояние")],
             [KeyboardButton("🔙 Назад в главное меню")],
         ]
         reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
@@ -13539,6 +13540,8 @@ def main() -> None:
             application.add_handler(CallbackQueryHandler(referral_menu, pattern="^referral_menu$"))
         
         poker_game.register(application)  # мини-игра «Покер»
+
+        side_rewards.register(application)  # команда /give_side
 
         print("Бот успешно запущен! Ctrl+C для остановки")
         logger.info("Бот запущен")
