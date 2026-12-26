@@ -21,6 +21,7 @@ from telegram import (
     InputMediaPhoto,
     InputMediaAnimation,
     InputMediaVideo,
+    WebAppInfo,
 ) 
 from telegram.ext import (
     Application, 
@@ -813,6 +814,18 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 logger.debug(f"Обновлены данные игрока {user_id} при входе")        
             welcome_text = f"🏠 Главное меню\nДобро пожаловать, {update.effective_user.first_name}! Используйте кнопки ниже:"
             await update.message.reply_text(welcome_text, reply_markup=reply_markup)
+            if is_admin(user_id, data):
+                mini_app_url = os.getenv("MINI_APP_URL")
+                if mini_app_url:
+                    await update.message.reply_text(
+                        "🎮 Тестирование карточной игры",
+                        reply_markup=InlineKeyboardMarkup([
+                            [InlineKeyboardButton(
+                                "Открыть игру",
+                                web_app=WebAppInfo(url=mini_app_url),
+                            )]
+                        ]),
+                    )
             return
         
     except Exception as e:
