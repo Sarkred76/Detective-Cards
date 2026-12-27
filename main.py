@@ -3900,7 +3900,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "universe",
             "media_type",
             "hp",
-            "attack"
+            "attack",
+            "value"
         ]
         if param not in valid_params:
             await update.message.reply_text(
@@ -3911,7 +3912,7 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         old_value = card.get(param, "не задано")
 
         # Игровые характеристики карточки
-        if param in ["hp", "attack"]:
+        if param in ["hp", "attack", "value"]:
             try:
                 new_stat = int(new_value)
 
