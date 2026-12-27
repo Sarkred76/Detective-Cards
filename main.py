@@ -48,6 +48,7 @@ from telegram.error import NetworkError, TimedOut
 from dotenv import load_dotenv
 from storage import load_data, save_data, init_storage
 import advent_event
+from card_search import select_matches
 import poker_game
 import side_rewards
 import admin_db
@@ -1253,7 +1254,7 @@ async def archive_search_start(update: Update, context: ContextTypes.DEFAULT_TYP
         await query.message.reply_text(
             f"🔍 **Поиск карт**\n\n"
             f"📂 {hint}\n\n"
-            f"Введите часть названия карты:\n"
+            f"Введите часть названия или номер карты (например, 245):\n"
             f"❌ Для отмены: /cancel",
             parse_mode="Markdown"
         )
@@ -1296,24 +1297,26 @@ async def archive_search_execute(update: Update, context: ContextTypes.DEFAULT_T
         user_card_ids = user_data["cards"]
         card_counts = Counter(user_card_ids)
         
-        # ⭐ Фильтруем карты ⭐
-        filtered_cards = []
+        # ⭐ Фильтруем карты: по редкости, затем по названию или номеру ⭐
+        candidates = []
         for card_id, count in card_counts.items():
             card = find_card_by_id(card_id, data["cards"])
             if not card:
                 continue
-            
+
             # Фильтр по редкости (если не "all")
             if search_type != "all" and card.get("rarity") != search_type:
                 continue
-            
-            # Фильтр по названию
-            if search_query in card["title"].lower():
-                filtered_cards.append((card_id, count))
+
+            candidates.append((card_id, count))
+
+        filtered_cards = select_matches(
+            candidates, text, lambda item: find_card_by_id(item[0], data["cards"])
+        )
         
         if not filtered_cards:
             await update.message.reply_text(
-                f"❌ Карт с названием \"{text}\" не найдено!\n"
+                f"❌ Карт по запросу \"{text}\" не найдено!\n"
                 "Попробуйте другой запрос или нажмите /cancel для отмены."
             )
             return
