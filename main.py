@@ -3901,7 +3901,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "media_type",
             "hp",
             "attack",
-            "value"
+            "value",
+            "hero"
         ]
         if param not in valid_params:
             await update.message.reply_text(
@@ -3911,6 +3912,15 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         
         old_value = card.get(param, "не задано")
 
+        if param == "hero":
+            normalized = new_value.strip().lower()
+            if normalized not in ["true", "false", "1", "0", "yes", "no", "on", "off", "да", "нет", "вкл", "выкл"]:
+                await update.message.reply_text("⚠️ Для hero используйте true или false.")
+                return
+            new_value_bool = normalized in ["true", "1", "yes", "on", "да", "вкл"]
+            card["hero"] = new_value_bool
+            display_new = "Включён" if new_value_bool else "Выключен"
+            display_old = "Включён" if bool(old_value) else "Выключен"
         # Игровые характеристики карточки
         if param in ["hp", "attack", "value"]:
             try:
