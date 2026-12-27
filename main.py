@@ -3902,7 +3902,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "hp",
             "attack",
             "value",
-            "hero"
+            "hero", 
+            "ability"
         ]
         if param not in valid_params:
             await update.message.reply_text(
@@ -3911,6 +3912,21 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         
         old_value = card.get(param, "не задано")
+
+        if param == "ability":
+            ability_name = new_value.strip().lower()
+            aliases = {"защитник": "defender", "taunt": "defender", "провокация": "defender", "нет": "none", "off": "none"}
+            ability_name = aliases.get(ability_name, ability_name)
+            if ability_name not in {"defender", "none"}:
+                await update.message.reply_text("⚠️ Пока доступны: defender (Защитник) или none (убрать способность).")
+                return
+            old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
+            effects = [effect for effect in old_effects if not (isinstance(effect, dict) and str(effect.get("type", "")).lower() == "defender")]
+            if ability_name == "defender":
+                effects.append({"type": "defender", "trigger": "while_on_board", "enabled": True})
+            card["effects"] = effects
+            display_old = "Защитник" if any(isinstance(effect, dict) and effect.get("type") == "defender" for effect in old_effects) else "Нет"
+            display_new = "Защитник" if ability_name == "defender" else "Нет"
 
         if param == "hero":
             normalized = new_value.strip().lower()
