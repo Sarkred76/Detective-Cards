@@ -16,6 +16,7 @@ from telegram import (
 )
 from telegram.ext import ContextTypes
 from storage import load_data, save_data
+from card_search import select_matches
 
 # ⭐ ИМПОРТ ФУНКЦИЙ ИЗ MAIN.PY ⭐
 # Эти функции будут импортированы в main.py
@@ -459,16 +460,16 @@ async def search_creatures_for_trade(update: Update, context: ContextTypes.DEFAU
         filtered_ids = []
         display_to_full_map = {}
         
-        for full_index, card_id in enumerate(full_card_ids):
-            card = find_card_by_id(card_id, data["cards"])
-            if card and search_query in card["title"].lower():
-                display_index = len(filtered_ids)
-                filtered_ids.append(card_id)
-                display_to_full_map[display_index] = full_index
+        entries = list(enumerate(full_card_ids))
+        matches = select_matches(entries, text, lambda e: find_card_by_id(e[1], data["cards"]))
+        for full_index, card_id in matches:
+            display_index = len(filtered_ids)
+            filtered_ids.append(card_id)
+            display_to_full_map[display_index] = full_index
         
         if not filtered_ids:
             await update.message.reply_text(
-                f"❌ Карт с названием \"{text}\" не найдено!\n"
+                f"❌ Карт по запросу \"{text}\" не найдено!\n"
                 "Попробуйте другой запрос или нажмите /cancel для возврата."
             )
             return
@@ -676,7 +677,7 @@ async def trade_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             await query.answer("🔍 Введите название карты для поиска", show_alert=False)
             await query.message.reply_text(
                 "🔍 Поиск карт\n"
-                "Введите часть названия:\n"
+                "Введите часть названия или номер карты:\n"
                 "❌ Для отмены: /cancel",
                 parse_mode="Markdown"
             )
@@ -1251,6 +1252,7 @@ async def trade_return_callback(update: Update, context: ContextTypes.DEFAULT_TY
             await query.answer("🔍 Введите название карты для поиска", show_alert=False)
             await query.message.reply_text(
                 "🔍 Поиск карт\n"
+                "Введите часть названия или номер карты:\n"
                 "❌ Для отмены: /cancel",
                 parse_mode="Markdown"
             )
