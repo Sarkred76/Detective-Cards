@@ -3915,18 +3915,31 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         if param == "ability":
             ability_name = new_value.strip().lower()
-            aliases = {"защитник": "defender", "taunt": "defender", "провокация": "defender", "нет": "none", "off": "none"}
+            aliases = {
+                "защитник": "defender", "taunt": "defender", "провокация": "defender",
+                "при_розыгрыше": "on_play_draw", "взять_карту": "on_play_draw", "draw": "on_play_draw",
+                "нет": "none", "off": "none",
+            }
             ability_name = aliases.get(ability_name, ability_name)
-            if ability_name not in {"defender", "none"}:
-                await update.message.reply_text("⚠️ Пока доступны: defender (Защитник) или none (убрать способность).")
+            supported_abilities = {"defender", "on_play_draw"}
+            if ability_name not in supported_abilities | {"none"}:
+                await update.message.reply_text("⚠️ Доступны: defender (Защитник), on_play_draw (▶ взять карту) или none (убрать все способности).")
                 return
             old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
-            effects = [effect for effect in old_effects if not (isinstance(effect, dict) and str(effect.get("type", "")).lower() == "defender")]
-            if ability_name == "defender":
-                effects.append({"type": "defender", "trigger": "while_on_board", "enabled": True})
+            if ability_name == "none":
+                effects = [effect for effect in old_effects if not (isinstance(effect, dict) and str(effect.get("type", "")).lower() in supported_abilities)]
+            else:
+                effects = [effect for effect in old_effects if not (isinstance(effect, dict) and str(effect.get("type", "")).lower() == ability_name)]
+                if ability_name == "defender":
+                    effects.append({"type": "defender", "trigger": "while_on_board", "enabled": True})
+                elif ability_name == "on_play_draw":
+                    effects.append({"type": "on_play_draw", "trigger": "on_play", "action": "draw_card", "amount": 1, "enabled": True})
             card["effects"] = effects
-            display_old = "Защитник" if any(isinstance(effect, dict) and effect.get("type") == "defender" for effect in old_effects) else "Нет"
-            display_new = "Защитник" if ability_name == "defender" else "Нет"
+            ability_labels = {"defender": "🛡 Защитник", "on_play_draw": "▶ Взять карту"}
+            old_types = [str(effect.get("type", "")).lower() for effect in old_effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
+            display_old = ", ".join(ability_labels[item] for item in old_types if item in ability_labels) or "Нет"
+            new_types = [str(effect.get("type", "")).lower() for effect in effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
+            display_new = ", ".join(ability_labels[item] for item in new_types if item in ability_labels) or "Нет"
 
         if param == "hero":
             normalized = new_value.strip().lower()
