@@ -3906,7 +3906,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "attack",
             "value",
             "hero", 
-            "ability"
+            "ability",
+            "summon_card_id"
         ]
         if param not in valid_params:
             await update.message.reply_text(
@@ -3924,23 +3925,26 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "разряд": "discharge", "discharge": "discharge",
                 "щит": "shield", "shield": "shield",
                 "двойная_атака": "double_attack", "двойная атака": "double_attack", "double_attack": "double_attack",
+                "щит_союзнику": "grant_ally_shield", "щит союзнику": "grant_ally_shield", "grant_ally_shield": "grant_ally_shield", 
+                "призыв": "summon", "призывает": "summon", "summon": "summon",
                 "акробат": "acrobat", "acrobat": "acrobat",
                 "трансформация": "transformation", "transformation": "transformation",
                 "наёмник": "mercenary", "наемник": "mercenary", "mercenary": "mercenary",
                 "нет": "none", "none": "none", "off": "none",
             }
             ability_name = aliases.get(ability_name, ability_name)
-            supported_abilities = {
-                "defender", "on_play_draw", "discharge", "shield", "double_attack",
-                "acrobat", "transformation", "mercenary"
-            }
-            if ability_name not in supported_abilities | {"none"}:
-                await update.message.reply_text(
-                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, "
-                    "acrobat, transformation, mercenary или none."
-                )
-                return
-            old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
+             supported_abilities = {
+                 "defender", "on_play_draw", "discharge", "shield", "double_attack",
+                 "acrobat", "transformation", "mercenary", "grant_ally_shield", "summon"
+             }
+             if ability_name not in supported_abilities | {"none"}:
+                 await update.message.reply_text(
+                     "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack,
+                     "acrobat, transformation, mercenary, grant_ally_shield, summon или none."
+                 )
+                 return
+             old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
+
             if ability_name == "none":
                 effects = [effect for effect in old_effects if not (isinstance(effect, dict) and str(effect.get("type", "")).lower() in supported_abilities)]
             else:
@@ -3961,6 +3965,14 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     effects.append({"type": "transformation", "trigger": "start_of_turn", "action": "swap_attack_health", "enabled": True})
                 elif ability_name == "mercenary":
                     effects.append({"type": "mercenary", "trigger": "on_kill", "action": "gain_stats", "attack": 1, "health": 1, "enabled": True})
+                elif ability_name == "grant_ally_shield":
+                    effects.append({"type": "grant_ally_shield", "trigger": "on_play", "action": "grant_shield_to_ally", "enabled": True})
+                elif ability_name == "summon":
+                    try:
+                        summon_card_id = int(card.get("summon_card_id") or 0) or None
+                    except (TypeError, ValueError):
+                        summon_card_id = None
+                    effects.append({"type": "summon", "trigger": "on_play", "action": "summon_card", "card_id": summon_card_id, "enabled": True})
             card["effects"] = effects
             ability_labels = {
                 "defender": "🛡 Защитник",
@@ -3971,6 +3983,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "acrobat": "🤸 Акробат",
                 "transformation": "🔄 Трансформация",
                 "mercenary": "🎯 Наёмник",
+                "grant_ally_shield": "▶ Щит союзнику",
+                "summon": "▶ Призыв карты",
             }
             old_types = [str(effect.get("type", "")).lower() for effect in old_effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
             display_old = ", ".join(ability_labels[item] for item in old_types if item in ability_labels) or "Нет"
@@ -4068,6 +4082,30 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             card["media_type"] = determine_media_type(new_value, card.get("rarity", ""))
             display_new = new_value
             display_old = old_value
+
+        elif param == "summon_card_id":
+            if new_value.strip().lower() in {"none", "нет", "off", "0"}:
+                card.pop("summon_card_id", None)
+                configured_id = None
+                display_new = "Не задан"
+            else:
+                try:
+                    configured_id = int(new_value.strip())
+                    if configured_id <= 0:
+                        raise ValueError
+                except ValueError:
+                    await update.message.reply_text("⚠️ Для summon_card_id укажите положительный ID существующей карты или none.")
+                    return
+                summoned_card = find_card_by_id(configured_id, data["cards"])
+                if not summoned_card:
+                    await update.message.reply_text(f"⚠️ Карта для призыва #{configured_id} не найдена.")
+                    return
+                card["summon_card_id"] = configured_id
+                display_new = f"#{configured_id} — {summoned_card.get('title', 'Без названия')}"
+            for effect in card.get("effects", []) if isinstance(card.get("effects", []), list) else []:
+                if isinstance(effect, dict) and str(effect.get("type", "")).lower() == "summon":
+                    effect["card_id"] = configured_id
+             display_old = old_value
 
         elif param == "media":
             # ⭐ НОВОЕ: Замена медиафайла ⭐
