@@ -3933,17 +3933,17 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "нет": "none", "none": "none", "off": "none",
             }
             ability_name = aliases.get(ability_name, ability_name)
-             supported_abilities = {
-                 "defender", "on_play_draw", "discharge", "shield", "double_attack",
-                 "acrobat", "transformation", "mercenary", "grant_ally_shield", "summon"
-             }
-             if ability_name not in supported_abilities | {"none"}:
-                 await update.message.reply_text(
-                     "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack,
-                     "acrobat, transformation, mercenary, grant_ally_shield, summon или none."
-                 )
-                 return
-             old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
+            supported_abilities = {
+                "defender", "on_play_draw", "discharge", "shield", "double_attack",
+                "acrobat", "transformation", "mercenary", "grant_ally_shield", "summon"
+            }
+            if ability_name not in supported_abilities | {"none"}:
+                await update.message.reply_text(
+                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack,
+                    "acrobat, transformation, mercenary, grant_ally_shield, summon или none."
+                )
+                return
+            old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
 
             if ability_name == "none":
                 effects = [effect for effect in old_effects if not (isinstance(effect, dict) and str(effect.get("type", "")).lower() in supported_abilities)]
