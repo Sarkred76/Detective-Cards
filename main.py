@@ -13569,6 +13569,179 @@ async def open_collab_pack(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     except Exception as e:
         logger.error(f"Ошибка open_collab_pack: {e}", exc_info=True)
         await query.answer("❌ Ошибка при открытии пака", show_alert=True)
+
+async def list_available_game_cards(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Отправляет администратору каталог всех доступных игровых карт с характеристиками и способностями."""
+    try:
+        data = load_data()
+        if not is_admin(str(update.effective_user.id), data):
+            await update.message.reply_text("🚫 Только для администратора!")
+            return
+
+        # Карта считается доступной, если available не выключен явно.
+        available_cards = [
+            card for card in data.get("cards", [])
+            if isinstance(card, dict) and card.get("available", True) is not False
+        ]
+        available_cards.sort(key=lambda card: int(card.get("id", 0) or 0))
+
+        if not available_cards:
+            await update.message.reply_text("📭 Сейчас в игре нет доступных карточек.")
+            return
+
+        ability_descriptions = {
+            "defender": "🛡 Защитник — враги могут атаковать только карты с Защитником, пока они на поле.",
+            "on_play_draw": "▶ При розыгрыше — берёт 1 карту из колоды.",
+            "discharge": "⚡ Разряд — на следующем ходу противника его максимум зарядов увеличивается на 1 меньше обычного.",
+            "shield": "🔰 Щит — полностью поглощает первый полученный урон.",
+            "double_attack": "⚔ Двойная атака — может атаковать дважды за ход.",
+            "acrobat": "🤸 Акробат — 33% шанс уклониться от каждого получаемого урона.",
+            "transformation": "🔄 Трансформация — в начале своего хода меняет местами атаку и текущее здоровье.",
+            "mercenary": "🎯 Наёмник — уничтожив карту, получает +1 к атаке и +1 к здоровью.",
+            "grant_ally_shield": "▶ Щит союзнику — при розыгрыше даёт щит выбранной союзной карте.",
+            "summon": "▶ Призыв — при розыгрыше призывает дополнительную карту.",
+            "on_play_extra_charge": "▶ +1 заряд в следующий ход — в начале следующего своего хода получает +1 текущий заряд.",
+            "venom": "☠ Веном — в начале каждого своего хода получает +2 к атаке до конца боя.",
+            "regeneration": "♻ Регенерация — в начале каждого своего хода восстанавливает 1 здоровье, не выше максимума.",
+        }
+
+        def format_number(value):
+            return "—" if value is None or value == "" else html.escape(str(value))
+
+        card_blocks = []
+
+        for card in available_cards:
+            card_id = format_number(card.get("id"))
+            title = html.escape(str(card.get("title") or "Без названия"))
+            rarity = html.escape(str(card.get("rarity") or "Редкость не указана"))
+            cost = format_number(card.get("value"))
+            attack = format_number(card.get("attack"))
+            hp = format_number(card.get("hp"))
+
+            enabled_effects = []
+            seen_abilities = set()
+            effects = card.get("effects", [])
+
+            if isinstance(effects, list):
+                for effect in effects:
+                    if not isinstance(effect, dict) or effect.get("enabled", True) is False:
+                        continue
+
+                    ability_type = str(effect.get("type", "")).strip().lower()
+
+                    if not ability_type or ability_type in seen_abilities:
+                        continue
+
+                    seen_abilities.add(ability_type)
+                    enabled_effects.append(
+                        ability_descriptions.get(
+                            ability_type,
+                            f"✨ {html.escape(ability_type)}"
+                        )
+                    )
+
+            # Поддержка старого формата способностей.
+            legacy_ability = card.get("ability")
+
+            if isinstance(legacy_ability, str) and legacy_ability.strip():
+                legacy_key = legacy_ability.strip().lower()
+
+                if legacy_key not in seen_abilities and legacy_key not in {"none", "нет", "off"}:
+                    enabled_effects.append(
+                        ability_descriptions.get(
+                            legacy_key,
+                            f"✨ {html.escape(legacy_key)}"
+                        )
+                    )
+
+            elif isinstance(legacy_ability, list):
+                for item in legacy_ability:
+                    legacy_key = str(item).strip().lower()
+
+                    if legacy_key and legacy_key not in seen_abilities:
+                        enabled_effects.append(
+                            ability_descriptions.get(
+                                legacy_key,
+                                f"✨ {html.escape(legacy_key)}"
+                            )
+                        )
+                        seen_abilities.add(legacy_key)
+
+            if enabled_effects:
+                abilities_text = "\n".join(
+                    f"• {ability}" for ability in enabled_effects
+                )
+            else:
+                abilities_text = "• Нет"
+
+            extra_tags = []
+
+            if card.get("hero") is True:
+                extra_tags.append("🦸 Герой")
+
+            universe = str(
+                card.get("universe", "none") or "none"
+            ).lower()
+
+            if universe == "classic":
+                extra_tags.append("🏛 Classic")
+            elif universe == "injustice":
+                extra_tags.append("⚔️ Injustice")
+
+            extra_line = (
+                "\n" + " · ".join(extra_tags)
+                if extra_tags else ""
+            )
+
+            card_blocks.append(
+                f"<b>#{card_id} — {title}</b>\n"
+                f"🌟 Редкость: {rarity}\n"
+                f"⚡ Стоимость: {cost}  |  ⚔️ Атака: {attack}  |  ❤️ Здоровье: {hp}"
+                f"{extra_line}\n"
+                f"<b>Способности:</b>\n{abilities_text}"
+            )
+
+        header = (
+            f"🃏 <b>Доступные карточки в игре: "
+            f"{len(available_cards)}</b>\n\n"
+        )
+        continuation_header = (
+            "🃏 <b>Доступные карточки (продолжение)</b>\n\n"
+        )
+
+        max_length = 3900
+        current_message = header
+
+        for block in card_blocks:
+            addition = block + "\n\n"
+
+            if (
+                len(current_message) + len(addition) > max_length
+                and current_message != header
+            ):
+                await update.message.reply_text(
+                    current_message,
+                    parse_mode="HTML"
+                )
+                current_message = continuation_header
+
+            current_message += addition
+
+        if current_message.strip():
+            await update.message.reply_text(
+                current_message,
+                parse_mode="HTML"
+            )
+
+    except Exception as e:
+        logger.error(
+            f"Ошибка формирования списка доступных карточек: {e}",
+            exc_info=True
+        )
+        await update.message.reply_text(
+            "❌ Не удалось сформировать список карточек. "
+            "Подробности записаны в лог."
+        )
         
 # ===== ЗАПУСК БОТА =====
 
@@ -13660,6 +13833,7 @@ def main() -> None:
             CommandHandler("reload_db", admin_db.reload_db_command),
             CommandHandler("check_media", media_tools.check_media_command),
             CommandHandler("migrate_media", media_tools.migrate_media_command),
+            CommandHandler("game_cards", list_available_game_cards),
             MessageHandler(filters.PHOTO | filters.VIDEO | filters.ANIMATION, handle_message),
             MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message),
             CallbackQueryHandler(mycards_callback, pattern=r"^(mycards_|barracks_|card_).*"),
