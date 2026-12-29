@@ -3939,8 +3939,7 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             }
             if ability_name not in supported_abilities | {"none"}:
                 await update.message.reply_text(
-                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack,
-                    "acrobat, transformation, mercenary, grant_ally_shield, summon или none."
+                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon или none."
                 )
                 return
             old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
