@@ -13578,13 +13578,40 @@ async def list_available_game_cards(update: Update, context: ContextTypes.DEFAUL
             await update.message.reply_text("🚫 Только для администратора!")
             return
 
-        # Карта считается доступной, если available не выключен явно.
+        # Оставляем только карточки, которые действительно доступны в игре.
+        # Критерий такой же, как в backend Mini App.
+        def has_valid_game_stats(card):
+            stats = []
+
+            for field in ("value", "attack", "hp"):
+                raw_value = card.get(field)
+
+                if isinstance(raw_value, bool) or raw_value is None:
+                    return False
+
+                try:
+                    parsed = int(raw_value)
+                except (TypeError, ValueError):
+                    return False
+
+                if parsed < 0 or str(raw_value).strip() not in {
+                    str(parsed), f"+{parsed}"
+                }:
+                    return False
+
+                stats.append(parsed)
+
+            # Все три нуля означают отключённую карточку.
+            return any(value != 0 for value in stats)
+
         available_cards = [
             card for card in data.get("cards", [])
-            if isinstance(card, dict) and card.get("available", True) is not False
+            if isinstance(card, dict) and has_valid_game_stats(card)
         ]
-        available_cards.sort(key=lambda card: int(card.get("id", 0) or 0))
 
+        available_cards.sort(
+            key=lambda card: int(card.get("id", 0) or 0)
+        )
         if not available_cards:
             await update.message.reply_text("📭 Сейчас в игре нет доступных карточек.")
             return
