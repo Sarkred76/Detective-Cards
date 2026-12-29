@@ -4104,7 +4104,7 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             for effect in card.get("effects", []) if isinstance(card.get("effects", []), list) else []:
                 if isinstance(effect, dict) and str(effect.get("type", "")).lower() == "summon":
                     effect["card_id"] = configured_id
-             display_old = old_value
+            display_old = old_value
 
         elif param == "media":
             # ⭐ НОВОЕ: Замена медиафайла ⭐
