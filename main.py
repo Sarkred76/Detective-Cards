@@ -3907,7 +3907,9 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "value",
             "hero", 
             "ability",
-            "summon_card_id"
+            "summon_card_id",
+            "inspiration_amount",
+            "inspiration_stat"
         ]
         if param not in valid_params:
             await update.message.reply_text(
@@ -3948,6 +3950,9 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_damage_hero": "on_play_damage_hero",
                 "лечение_героя": "on_play_heal_hero", "лечение героя": "on_play_heal_hero",
                 "исцеление_героя": "on_play_heal_hero", "on_play_heal_hero": "on_play_heal_hero",
+                "страх": "fear", "fear": "fear",
+                "яд": "poison", "poison": "poison",
+                "воодушевление": "inspiration", "вдохновение": "inspiration", "inspiration": "inspiration",
                 "нет": "none", "none": "none", "off": "none",
             }
             ability_name = aliases.get(ability_name, ability_name)
@@ -3956,11 +3961,11 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "acrobat", "transformation", "mercenary", "grant_ally_shield", "summon",
                 "on_play_extra_charge", "venom", "regeneration", "speed", "on_play_burn",
                 "on_play_invulnerability", "on_play_copy", "rebirth", "on_play_steal",
-                "on_play_damage_hero", "on_play_heal_hero"
+                "on_play_damage_hero", "on_play_heal_hero", "fear", "poison", "inspiration"
             }
             if ability_name not in supported_abilities | {"none"}:
                 await update.message.reply_text(
-                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn, on_play_invulnerability, on_play_copy, rebirth, on_play_steal, on_play_damage_hero, on_play_heal_hero или none."
+                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn, on_play_invulnerability, on_play_copy, rebirth, on_play_steal, on_play_damage_hero, on_play_heal_hero, fear, poison, inspiration или none."
                 )
                 return
             old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
@@ -4015,8 +4020,21 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     effects.append({"type": "on_play_damage_hero", "trigger": "on_play", "action": "damage_opponent_hero", "damage": 1, "enabled": True})
                 elif ability_name == "on_play_heal_hero":
                     effects.append({"type": "on_play_heal_hero", "trigger": "on_play", "action": "heal_own_hero", "amount": 1, "enabled": True})
-
-
+                elif ability_name == "fear":
+                    effects.append({"type": "fear", "trigger": "while_on_board", "action": "reduce_enemy_attack", "amount": 1, "enabled": True})
+                elif ability_name == "poison":
+                    effects.append({"type": "poison", "trigger": "while_on_board", "action": "lethal_card_damage", "enabled": True})
+                elif ability_name == "inspiration":
+                    try:
+                        inspiration_amount = max(0, min(99, int(card.get("inspiration_amount", 1))))
+                    except (TypeError, ValueError):
+                        inspiration_amount = 1
+                    inspiration_stat = str(card.get("inspiration_stat", "attack")).strip().lower()
+                    if inspiration_stat in {"hp", "health", "здоровье", "здоровья"}:
+                        inspiration_stat = "health"
+                    else:
+                        inspiration_stat = "attack"
+                    effects.append({"type": "inspiration", "trigger": "while_on_board", "action": "buff_allies", "stat": inspiration_stat, "amount": inspiration_amount, "enabled": True})
 
             card["effects"] = effects
             ability_labels = {
@@ -4041,11 +4059,54 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_steal": "▶ 🃏 Кража случайной карты из руки противника",
                 "on_play_damage_hero": "▶ 💥 Наносит 1 урон герою противника",
                 "on_play_heal_hero": "▶ 💚 Восстанавливает 1 здоровье вашему герою",
+                "fear": "😨 Страх",
+                "poison": "☠ Яд",
+                "inspiration": "✨ Воодушевление",
             }
             old_types = [str(effect.get("type", "")).lower() for effect in old_effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
             display_old = ", ".join(ability_labels[item] for item in old_types if item in ability_labels) or "Нет"
             new_types = [str(effect.get("type", "")).lower() for effect in effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
             display_new = ", ".join(ability_labels[item] for item in new_types if item in ability_labels) or "Нет"
+        if param == "inspiration_amount":
+            try:
+                inspiration_amount = int(new_value)
+                if inspiration_amount < 0 or inspiration_amount > 99:
+                    raise ValueError
+            except ValueError:
+                await update.message.reply_text("⚠️ Для inspiration_amount укажите целое число от 0 до 99.")
+                return
+            inspiration_effect = next((effect for effect in card.get("effects", []) if isinstance(effect, dict) and str(effect.get("type", "")).lower() == "inspiration"), None)
+            if inspiration_effect is None:
+                await update.message.reply_text("⚠️ Сначала добавьте карте способность inspiration.")
+                return
+            display_old = card.get("inspiration_amount", inspiration_effect.get("amount", 1))
+            card["inspiration_amount"] = inspiration_amount
+            inspiration_stat = str(card.get("inspiration_stat", inspiration_effect.get("stat", "attack"))).strip().lower()
+            inspiration_effect["stat"] = "health" if inspiration_stat in {"hp", "health", "здоровье", "здоровья"} else "attack"
+            inspiration_effect["amount"] = inspiration_amount
+            display_new = f"+{inspiration_amount} к {'здоровью' if inspiration_effect['stat'] == 'health' else 'атаке'}"
+        
+        if param == "inspiration_stat":
+            normalized = new_value.strip().lower()
+            if normalized in {"hp", "health", "здоровье", "здоровья", "здоровью"}:
+                normalized = "health"
+            elif normalized in {"attack", "атака", "атаку", "атаке"}:
+                normalized = "attack"
+            else:
+                await update.message.reply_text("⚠️ Для inspiration_stat укажите attack или health (атака или здоровье).")
+                return
+            inspiration_effect = next((effect for effect in card.get("effects", []) if isinstance(effect, dict) and str(effect.get("type", "")).lower() == "inspiration"), None)
+            if inspiration_effect is None:
+                await update.message.reply_text("⚠️ Сначала добавьте карте способность inspiration.")
+                return
+            display_old = str(card.get("inspiration_stat", inspiration_effect.get("stat", "attack")))
+            card["inspiration_stat"] = normalized
+            inspiration_effect["stat"] = normalized
+            try:
+                current_amount = max(0, min(99, int(card.get("inspiration_amount", inspiration_effect.get("amount", 1)))))
+            except (TypeError, ValueError):
+                current_amount = 1
+            display_new = f"+{current_amount} к {'здоровью' if normalized == 'health' else 'атаке'}"
 
         if param == "hero":
             normalized = new_value.strip().lower()
@@ -4162,6 +4223,12 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 if isinstance(effect, dict) and str(effect.get("type", "")).lower() == "summon":
                     effect["card_id"] = configured_id
             display_old = old_value
+        elif param == "inspiration_amount":
+            # Value was validated and stored above, next to the ability handler.
+            pass
+        elif param == "inspiration_stat":
+            # Value was validated and stored above, next to the ability handler.
+            pass
 
         elif param == "media":
             # ⭐ НОВОЕ: Замена медиафайла ⭐
