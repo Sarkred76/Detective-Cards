@@ -3941,6 +3941,13 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_invulnerability": "on_play_invulnerability",
                 "копирование": "on_play_copy", "копия": "on_play_copy", "copy": "on_play_copy",
                 "on_play_copy": "on_play_copy",
+                "возрождение": "rebirth", "rebirth": "rebirth",
+                "кража": "on_play_steal", "кража_карты": "on_play_steal", "кража карты": "on_play_steal",
+                "on_play_steal": "on_play_steal",
+                "урон_герою": "on_play_damage_hero", "урон герою": "on_play_damage_hero",
+                "on_play_damage_hero": "on_play_damage_hero",
+                "лечение_героя": "on_play_heal_hero", "лечение героя": "on_play_heal_hero",
+                "исцеление_героя": "on_play_heal_hero", "on_play_heal_hero": "on_play_heal_hero",
                 "нет": "none", "none": "none", "off": "none",
             }
             ability_name = aliases.get(ability_name, ability_name)
@@ -3948,11 +3955,12 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "defender", "on_play_draw", "discharge", "shield", "double_attack",
                 "acrobat", "transformation", "mercenary", "grant_ally_shield", "summon",
                 "on_play_extra_charge", "venom", "regeneration", "speed", "on_play_burn",
-                "on_play_invulnerability", "on_play_copy"
+                "on_play_invulnerability", "on_play_copy", "rebirth", "on_play_steal",
+                "on_play_damage_hero", "on_play_heal_hero"
             }
             if ability_name not in supported_abilities | {"none"}:
                 await update.message.reply_text(
-                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn, on_play_invulnerability, on_play_copy или none."
+                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn, on_play_invulnerability, on_play_copy, rebirth, on_play_steal, on_play_damage_hero, on_play_heal_hero или none."
                 )
                 return
             old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
@@ -3999,6 +4007,15 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     effects.append({"type": "on_play_invulnerability", "trigger": "on_play", "action": "grant_invulnerability", "duration": "until_end_of_next_own_turn", "enabled": True})
                 elif ability_name == "on_play_copy":
                     effects.append({"type": "on_play_copy", "trigger": "on_play", "action": "copy_selected_battlefield_unit", "enabled": True})
+                elif ability_name == "rebirth":
+                    effects.append({"type": "rebirth", "trigger": "on_death", "action": "revive_once", "health": 1, "enabled": True})
+                elif ability_name == "on_play_steal":
+                    effects.append({"type": "on_play_steal", "trigger": "on_play", "action": "steal_random_opponent_card", "amount": 1, "enabled": True})
+                elif ability_name == "on_play_damage_hero":
+                    effects.append({"type": "on_play_damage_hero", "trigger": "on_play", "action": "damage_opponent_hero", "damage": 1, "enabled": True})
+                elif ability_name == "on_play_heal_hero":
+                    effects.append({"type": "on_play_heal_hero", "trigger": "on_play", "action": "heal_own_hero", "amount": 1, "enabled": True})
+
 
 
             card["effects"] = effects
@@ -4020,6 +4037,10 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_burn": "▶ 🔥 Ожог на 2 хода",
                 "on_play_invulnerability": "▶ 🟢 Неуязвимость до конца следующего хода",
                 "on_play_copy": "▶ 🪞 Копирование карты на поле",
+                "rebirth": "♻ Возрождение один раз с 1 здоровьем",
+                "on_play_steal": "▶ 🃏 Кража случайной карты из руки противника",
+                "on_play_damage_hero": "▶ 💥 Наносит 1 урон герою противника",
+                "on_play_heal_hero": "▶ 💚 Восстанавливает 1 здоровье вашему герою",
             }
             old_types = [str(effect.get("type", "")).lower() for effect in old_effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
             display_old = ", ".join(ability_labels[item] for item in old_types if item in ability_labels) or "Нет"
