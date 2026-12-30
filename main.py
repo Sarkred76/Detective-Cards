@@ -4272,7 +4272,7 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         # ⭐ ФОРМИРУЕМ ОТВЕТ С УЧЁТОМ universe ⭐
         response = (
             f"✅ **Карта #{card_id} обновлена!**\n"
-            f"📝 Параметр: {param}\n"
+            f"📝 Параметр: `{param}`\n"
             f"❌ Было: {display_old}\n"
             f"✅ Стало: {display_new}\n"
             f"🏷 {card.get('title')}\n"
