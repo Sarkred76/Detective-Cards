@@ -3938,17 +3938,21 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "скорость": "speed", "speed": "speed",
                 "ожог": "on_play_burn", "burn": "on_play_burn", "on_play_burn": "on_play_burn",
                 "ожог_при_розыгрыше": "on_play_burn",
+                "on_play_invulnerability": "on_play_invulnerability",
+                "копирование": "on_play_copy", "копия": "on_play_copy", "copy": "on_play_copy",
+                "on_play_copy": "on_play_copy",
                 "нет": "none", "none": "none", "off": "none",
             }
             ability_name = aliases.get(ability_name, ability_name)
             supported_abilities = {
                 "defender", "on_play_draw", "discharge", "shield", "double_attack",
                 "acrobat", "transformation", "mercenary", "grant_ally_shield", "summon",
-                "on_play_extra_charge", "venom", "regeneration", "speed", "on_play_burn"
+                "on_play_extra_charge", "venom", "regeneration", "speed", "on_play_burn",
+                "on_play_invulnerability", "on_play_copy"
             }
             if ability_name not in supported_abilities | {"none"}:
                 await update.message.reply_text(
-                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn или none."
+                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn, on_play_invulnerability, on_play_copy или none."
                 )
                 return
             old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
@@ -3991,6 +3995,11 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     effects.append({"type": "speed", "trigger": "while_on_board", "action": "attack_after_play", "enabled": True})
                 elif ability_name == "on_play_burn":
                     effects.append({"type": "on_play_burn", "trigger": "on_play", "action": "apply_burn", "damage": 1, "duration": 2, "enabled": True})
+                elif ability_name == "on_play_invulnerability":
+                    effects.append({"type": "on_play_invulnerability", "trigger": "on_play", "action": "grant_invulnerability", "duration": "until_end_of_next_own_turn", "enabled": True})
+                elif ability_name == "on_play_copy":
+                    effects.append({"type": "on_play_copy", "trigger": "on_play", "action": "copy_selected_battlefield_unit", "enabled": True})
+
 
             card["effects"] = effects
             ability_labels = {
@@ -4009,6 +4018,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "regeneration": "♻ Регенерация",
                 "speed": "💨 Скорость",
                 "on_play_burn": "▶ 🔥 Ожог на 2 хода",
+                "on_play_invulnerability": "▶ 🟢 Неуязвимость до конца следующего хода",
+                "on_play_copy": "▶ 🪞 Копирование карты на поле",
             }
             old_types = [str(effect.get("type", "")).lower() for effect in old_effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
             display_old = ", ".join(ability_labels[item] for item in old_types if item in ability_labels) or "Нет"
