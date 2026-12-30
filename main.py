@@ -3935,17 +3935,20 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_extra_charge": "on_play_extra_charge", "extra_charge_next_turn": "on_play_extra_charge",
                 "веном": "venom", "venom": "venom",
                 "регенерация": "regeneration", "regeneration": "regeneration",
+                "скорость": "speed", "speed": "speed",
+                "ожог": "on_play_burn", "burn": "on_play_burn", "on_play_burn": "on_play_burn",
+                "ожог_при_розыгрыше": "on_play_burn",
                 "нет": "none", "none": "none", "off": "none",
             }
             ability_name = aliases.get(ability_name, ability_name)
             supported_abilities = {
                 "defender", "on_play_draw", "discharge", "shield", "double_attack",
                 "acrobat", "transformation", "mercenary", "grant_ally_shield", "summon",
-                "on_play_extra_charge", "venom", "regeneration"
+                "on_play_extra_charge", "venom", "regeneration", "speed", "on_play_burn"
             }
             if ability_name not in supported_abilities | {"none"}:
                 await update.message.reply_text(
-                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration или none."
+                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn или none."
                 )
                 return
             old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
@@ -3984,6 +3987,11 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     effects.append({"type": "venom", "trigger": "start_of_turn", "action": "gain_attack", "amount": 2, "enabled": True})
                 elif ability_name == "regeneration":
                     effects.append({"type": "regeneration", "trigger": "start_of_turn", "action": "restore_health", "amount": 1, "enabled": True})
+                elif ability_name == "speed":
+                    effects.append({"type": "speed", "trigger": "while_on_board", "action": "attack_after_play", "enabled": True})
+                elif ability_name == "on_play_burn":
+                    effects.append({"type": "on_play_burn", "trigger": "on_play", "action": "apply_burn", "damage": 1, "duration": 2, "enabled": True})
+
             card["effects"] = effects
             ability_labels = {
                 "defender": "🛡 Защитник",
@@ -3999,6 +4007,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_extra_charge": "▶ +1 заряд в следующий ход",
                 "venom": "☠ Веном",
                 "regeneration": "♻ Регенерация",
+                "speed": "💨 Скорость",
+                "on_play_burn": "▶ 🔥 Ожог на 2 хода",
             }
             old_types = [str(effect.get("type", "")).lower() for effect in old_effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
             display_old = ", ".join(ability_labels[item] for item in old_types if item in ability_labels) or "Нет"
