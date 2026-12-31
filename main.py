@@ -3910,7 +3910,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "summon_card_id",
             "inspiration_amount",
             "inspiration_stat",
-            "hero_health"
+            "hero_health",
+            "resistance_card_id"
         ]
         if param not in valid_params:
             await update.message.reply_text(
@@ -3961,6 +3962,9 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "hero_black_lanterns": "hero_black_lanterns",
                 "энергия_солнца": "hero_solar_energy",
                 "hero_solar_energy": "hero_solar_energy",
+                "сопротивление": "hero_resistance", "resistance": "hero_resistance",
+                "директор": "hero_director", "director": "hero_director",
+                "журналист": "hero_journalist", "journalist": "hero_journalist",
                 "нет": "none", "none": "none", "off": "none",
             }
             ability_name = aliases.get(ability_name, ability_name)
@@ -3970,7 +3974,7 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_extra_charge", "venom", "regeneration", "speed", "on_play_burn",
                 "on_play_invulnerability", "on_play_copy", "rebirth", "on_play_steal",
                 "on_play_damage_hero", "on_play_heal_hero", "fear", "poison", "inspiration", "hero_explosion",
-                "hero_black_lanterns", "hero_solar_energy"
+                "hero_black_lanterns", "hero_solar_energy", "hero_resistance", "hero_director", "hero_journalist"
             }
             if ability_name not in supported_abilities | {"none"}:
                 await update.message.reply_text(
@@ -4071,6 +4075,37 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         "cost": 3,
                         "enabled": True,
                     })
+                elif ability_name == "hero_resistance":
+                    try:
+                        resistance_card_id = int(card.get("resistance_card_id") or 0)
+                    except (TypeError, ValueError):
+                        resistance_card_id = 0
+                    effects.append({
+                        "type": "hero_resistance",
+                        "trigger": "after_every_three_ally_deaths",
+                        "card_id": resistance_card_id,
+                        "enabled": True,
+                    })
+                elif ability_name == "hero_director":
+                    effects.append({
+                        "type": "hero_director",
+                        "trigger": "activated",
+                        "health_cost": 1,
+                        "action": "draw_card",
+                        "once_per_turn": True,
+                        "enabled": True,
+                    })
+                elif ability_name == "hero_journalist":
+                    effects.append({
+                        "type": "hero_journalist",
+                        "trigger": "activated",
+                        "charge_cost": 3,
+                        "action": "randomize_all_unit_stats",
+                        "min_stat": 1,
+                        "max_stat": 5,
+                        "once_per_turn": True,
+                        "enabled": True,
+                    })
 
             card["effects"] = effects
             ability_labels = {
@@ -4101,6 +4136,9 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "hero_explosion": "💣 Взрыв",
                 "hero_black_lanterns": "🖐 Чёрные фонари",
                 "hero_solar_energy": "☀️ Энергия солнца",
+                "hero_resistance": "🛡 Сопротивление",
+                "hero_director": "🎬 Директор",
+                "hero_journalist": "🖋 Журналист",
 
             }
             old_types = [str(effect.get("type", "")).lower() for effect in old_effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
@@ -4161,7 +4199,30 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             display_old = card.get("hero_health", 20)
             card["hero_health"] = hero_health
             display_new = f"{hero_health} HP"
-
+            
+        if param == "resistance_card_id":
+            normalized_id = new_value.strip().lower()
+            if normalized_id in {"none", "нет", "0"}:
+                resistance_card_id = 0
+            else:
+                try:
+                    resistance_card_id = int(normalized_id)
+                    if resistance_card_id < 1:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    await update.message.reply_text(
+                        "⚠️ Для resistance_card_id укажите положительный ID карты или 0 для сброса."
+                    )
+                    return
+            old_value = card.get("resistance_card_id", 0)
+            card["resistance_card_id"] = resistance_card_id
+            current_effects = card.get("effects", [])
+            if isinstance(current_effects, list):
+                for current_effect in current_effects:
+                    if isinstance(current_effect, dict) and str(current_effect.get("type", "")).lower() == "hero_resistance":
+                        current_effect["card_id"] = resistance_card_id
+            display_old = old_value
+            display_new = resistance_card_id
 
         if param == "hero":
             normalized = new_value.strip().lower()
