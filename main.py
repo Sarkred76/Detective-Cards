@@ -3976,6 +3976,16 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "mind control": "on_play_mind_control",
                 "mind_control": "on_play_mind_control",
                 "on_play_mind_control": "on_play_mind_control",
+                "вселение души": "on_play_soul_possession",
+                "вселение_души": "on_play_soul_possession",
+                "soul possession": "on_play_soul_possession",
+                "soul_possession": "on_play_soul_possession",
+                "on_play_soul_possession": "on_play_soul_possession",
+                "убийца великанов": "on_play_giant_slayer",
+                "убийца_великанов": "on_play_giant_slayer",
+                "giant slayer": "on_play_giant_slayer",
+                "giant_slayer": "on_play_giant_slayer",
+                "on_play_giant_slayer": "on_play_giant_slayer",
                 "нет": "none", "none": "none", "off": "none",
             }
             ability_name = aliases.get(ability_name, ability_name)
@@ -3986,7 +3996,7 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_invulnerability", "on_play_copy", "rebirth", "on_play_steal",
                 "on_play_damage_hero", "on_play_heal_hero", "fear", "poison", "inspiration", "hero_explosion",
                 "hero_black_lanterns", "hero_solar_energy", "hero_resistance", "hero_director", "hero_journalist",
-                "clockmaker", "area_damage", "on_play_mind_control"
+                "clockmaker", "area_damage", "on_play_mind_control", "on_play_soul_possession", "on_play_giant_slayer"
             }
             if ability_name not in supported_abilities | {"none"}:
                 await update.message.reply_text(
@@ -4140,6 +4150,20 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         "action": "skip_target_next_turn",
                         "enabled": True,
                     })
+                elif ability_name == "on_play_soul_possession":
+                    effects.append({
+                        "type": "on_play_soul_possession",
+                        "trigger": "on_play",
+                        "action": "possess_ally",
+                        "enabled": True,
+                    })
+                elif ability_name == "on_play_giant_slayer":
+                    effects.append({
+                        "type": "on_play_giant_slayer",
+                        "trigger": "on_play",
+                        "action": "destroy_enemy_highest_attack",
+                        "enabled": True,
+                    })
 
             card["effects"] = effects
             ability_labels = {
@@ -4176,6 +4200,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "clockmaker": "⏱️ Часовщик",
                 "area_damage": "💥 Урон по области",
                 "on_play_mind_control": "🧠 Контроль разума",
+                "on_play_soul_possession": "▶ Вселение души",
+                "on_play_giant_slayer": "▶ Убийца великанов",
 
             }
             old_types = [str(effect.get("type", "")).lower() for effect in old_effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
