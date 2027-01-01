@@ -3965,6 +3965,17 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "сопротивление": "hero_resistance", "resistance": "hero_resistance",
                 "директор": "hero_director", "director": "hero_director",
                 "журналист": "hero_journalist", "journalist": "hero_journalist",
+                "часовщик": "clockmaker",
+                "clockmaker": "clockmaker",
+                "урон по области": "area_damage",
+                "урон_по_области": "area_damage",
+                "area damage": "area_damage",
+                "area_damage": "area_damage",
+                "контроль разума": "on_play_mind_control",
+                "контроль_разума": "on_play_mind_control",
+                "mind control": "on_play_mind_control",
+                "mind_control": "on_play_mind_control",
+                "on_play_mind_control": "on_play_mind_control",
                 "нет": "none", "none": "none", "off": "none",
             }
             ability_name = aliases.get(ability_name, ability_name)
@@ -3974,7 +3985,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_extra_charge", "venom", "regeneration", "speed", "on_play_burn",
                 "on_play_invulnerability", "on_play_copy", "rebirth", "on_play_steal",
                 "on_play_damage_hero", "on_play_heal_hero", "fear", "poison", "inspiration", "hero_explosion",
-                "hero_black_lanterns", "hero_solar_energy", "hero_resistance", "hero_director", "hero_journalist"
+                "hero_black_lanterns", "hero_solar_energy", "hero_resistance", "hero_director", "hero_journalist",
+                "clockmaker", "area_damage", "on_play_mind_control"
             }
             if ability_name not in supported_abilities | {"none"}:
                 await update.message.reply_text(
@@ -4106,6 +4118,28 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         "once_per_turn": True,
                         "enabled": True,
                     })
+                elif ability_name == "clockmaker":
+                    effects.append({
+                        "type": "clockmaker",
+                        "trigger": "match_start",
+                        "action": "extend_owner_turn",
+                        "duration_bonus_seconds": 15,
+                        "enabled": True,
+                    })
+                elif ability_name == "area_damage":
+                    effects.append({
+                        "type": "area_damage",
+                        "trigger": "on_attack",
+                        "action": "damage_adjacent_targets",
+                        "enabled": True,
+                    })
+                elif ability_name == "on_play_mind_control":
+                    effects.append({
+                        "type": "on_play_mind_control",
+                        "trigger": "on_play",
+                        "action": "skip_target_next_turn",
+                        "enabled": True,
+                    })
 
             card["effects"] = effects
             ability_labels = {
@@ -4139,6 +4173,9 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "hero_resistance": "🛡 Сопротивление",
                 "hero_director": "🎬 Директор",
                 "hero_journalist": "🖋 Журналист",
+                "clockmaker": "⏱️ Часовщик",
+                "area_damage": "💥 Урон по области",
+                "on_play_mind_control": "🧠 Контроль разума",
 
             }
             old_types = [str(effect.get("type", "")).lower() for effect in old_effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
