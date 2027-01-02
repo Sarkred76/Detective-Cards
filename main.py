@@ -4007,8 +4007,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "fire_vulnerability": "fire_vulnerability",
                 "взлом": "on_play_hack",
                 "hack": "on_play_hack",
-                "on_play_hack": "on_play_hack"
-                "нет": "none", "none": "none", "off": "none",
+                "on_play_hack": "on_play_hack",
+                "нет": "none", "none": "none", "off": "none"
             }
             ability_name = aliases.get(ability_name, ability_name)
             supported_abilities = {
