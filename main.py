@@ -4000,7 +4000,7 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             }
             if ability_name not in supported_abilities | {"none"}:
                 await update.message.reply_text(
-                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn, on_play_invulnerability, on_play_copy, rebirth, on_play_steal, on_play_damage_hero, on_play_heal_hero, fear, poison, inspiration или none."
+                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn, on_play_invulnerability, on_play_copy, rebirth, on_play_steal, on_play_damage_hero, on_play_heal_hero, fear, poison, inspiration, clockmaker, area_damage, on_play_mind_control, on_play_soul_possession, on_play_giant_slayer или none."
                 )
                 return
             old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
