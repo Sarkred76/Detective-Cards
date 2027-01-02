@@ -3986,6 +3986,13 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "giant slayer": "on_play_giant_slayer",
                 "giant_slayer": "on_play_giant_slayer",
                 "on_play_giant_slayer": "on_play_giant_slayer",
+                "удача": "on_play_luck",
+                "luck": "on_play_luck",
+                "on_play_luck": "on_play_luck",
+                "пробитие щитов": "shield_piercing",
+                "пробитие_щитов": "shield_piercing",
+                "shield piercing": "shield_piercing",
+                "shield_piercing": "shield_piercing",
                 "нет": "none", "none": "none", "off": "none",
             }
             ability_name = aliases.get(ability_name, ability_name)
@@ -3996,11 +4003,12 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_invulnerability", "on_play_copy", "rebirth", "on_play_steal",
                 "on_play_damage_hero", "on_play_heal_hero", "fear", "poison", "inspiration", "hero_explosion",
                 "hero_black_lanterns", "hero_solar_energy", "hero_resistance", "hero_director", "hero_journalist",
-                "clockmaker", "area_damage", "on_play_mind_control", "on_play_soul_possession", "on_play_giant_slayer"
+                "clockmaker", "area_damage", "on_play_mind_control", "on_play_soul_possession", "on_play_giant_slayer",
+                "on_play_luck", "shield_piercing"
             }
             if ability_name not in supported_abilities | {"none"}:
                 await update.message.reply_text(
-                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn, on_play_invulnerability, on_play_copy, rebirth, on_play_steal, on_play_damage_hero, on_play_heal_hero, fear, poison, inspiration, clockmaker, area_damage, on_play_mind_control, on_play_soul_possession, on_play_giant_slayer или none."
+                    "⚠️ Доступны: defender, on_play_draw, discharge, shield, double_attack, acrobat, transformation, mercenary, grant_ally_shield, summon, on_play_extra_charge, venom, regeneration, speed, on_play_burn, on_play_invulnerability, on_play_copy, rebirth, on_play_steal, on_play_damage_hero, on_play_heal_hero, fear, poison, inspiration, clockmaker, area_damage, on_play_mind_control, on_play_soul_possession, on_play_giant_slayer, on_play_luck, shield_piercing или none."
                 )
                 return
             old_effects = card.get("effects", []) if isinstance(card.get("effects", []), list) else []
@@ -4164,6 +4172,20 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         "action": "destroy_enemy_highest_attack",
                         "enabled": True,
                     })
+                elif ability_name == "on_play_luck":
+                    effects.append({
+                        "type": "on_play_luck",
+                        "trigger": "on_play",
+                        "action": "coin_toss_double_or_halve_stats",
+                        "enabled": True,
+                    })
+                elif ability_name == "shield_piercing":
+                    effects.append({
+                        "type": "shield_piercing",
+                        "trigger": "attack",
+                        "action": "ignore_shield",
+                        "enabled": True,
+                    })
 
             card["effects"] = effects
             ability_labels = {
@@ -4202,6 +4224,8 @@ async def edit_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "on_play_mind_control": "🧠 Контроль разума",
                 "on_play_soul_possession": "▶ Вселение души",
                 "on_play_giant_slayer": "▶ Убийца великанов",
+                "on_play_luck": "▶ Удача",
+                "shield_piercing": "💠 Пробитие щитов",
 
             }
             old_types = [str(effect.get("type", "")).lower() for effect in old_effects if isinstance(effect, dict) and effect.get("enabled", True) is not False]
